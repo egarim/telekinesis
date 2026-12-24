@@ -1,0 +1,17 @@
+<Project>
+  <!--
+    Check an existing WinUI or Uno app without changing it:
+      dotnet build App.csproj -p:CustomAfterMicrosoftCommonTargets=/path/to/AccessCheck.targets
+  -->
+  <PropertyGroup>
+    <AccessCheckAnalyzer Condition="'$(AccessCheckAnalyzer)' == ''">$(MSBuildThisFileDirectory)../bin/Release/netstandard2.0/Telekinesis.Medium.Generators.dll</AccessCheckAnalyzer>
+  </PropertyGroup>
+  <Target Name="AddAccessCheck" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <Analyzer Include="$(AccessCheckAnalyzer)" />
+      <_AccessCheckXaml Include="@(Page->'%(FullPath)');@(ApplicationDefinition->'%(FullPath)')" />
+      <_AccessCheckXaml Remove="@(AdditionalFiles->'%(FullPath)')" />
+      <AdditionalFiles Include="@(_AccessCheckXaml)" />
+    </ItemGroup>
+  </Target>
+</Project>
