@@ -169,6 +169,14 @@ public static class PerceptionTools
         return truncated;
     }
 
+    [McpServerTool(Name = "read_window")]
+    [Description("Read what an application shows right now, in one call: its text in order, and every visible control with an id ready for invoke/set_text. Start here for a desktop app; use read_page for browsers. Controls marked RequiresConfirmation need the person's yes before you act.")]
+    public static async Task<string> ReadWindow(
+        BackendProvider provider,
+        [Description("Application id from list_applications.")] string applicationId,
+        CancellationToken ct) =>
+        JsonSerializer.Serialize(await WindowReader.ReadAsync(await provider.GetForAppAsync(applicationId, ct), applicationId, ct), Json);
+
     [McpServerTool(Name = "read_element")]
     [Description("Read full current detail of one element by id. Fails if the element no longer exists — re-query, do not guess.")]
     public static async Task<string> ReadElement(
