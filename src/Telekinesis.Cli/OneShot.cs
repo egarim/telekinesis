@@ -149,20 +149,40 @@ internal static class OneShot
             (m.States & ElementState.Visible) != 0 && (m.States & ElementState.Enabled) != 0)
         ?? matches.FirstOrDefault();
 
-    private static async Task<AccessibleElement> ResolveAsync(BackendProvider provider, string query, string? app)
+    private static async Task<AccessibleElement> ResolveAsync(BackendProvider provider, string query, string? app) =>
+        PickBest(await MatchesAsync(provider, query, app), ParseQuery(query).Name) ?? throw NoMatch(query, app);
+
+    private static InvalidOperationException NoMatch(string query, string? app) =>
+        new($"No element matching \"{query}\"" + (app is null ? "" : $" in {app}") + ".");
+
+    private static async Task<IReadOnlyList<AccessibleElement>> MatchesAsync(BackendProvider provider, string query, string? app)
     {
         var (role, name) = ParseQuery(query);
         var backend = await provider.GetForAppAsync(app);
-        var matches = await backend.FindElementsAsync(new ElementQuery
+        return await backend.FindElementsAsync(new ElementQuery
         {
             ApplicationId = app,
             Role = role,
             NameContains = string.IsNullOrEmpty(name) ? null : name,
-            MaxResults = 10,
+            // Pages that are not showing can hold as many matches as the one that is.
+            MaxResults = 40,
         });
-        return PickBest(matches, name)
-            ?? throw new InvalidOperationException($"No element matching \"{query}\"" +
-                (app is null ? "" : $" in {app}") + ".");
+    }
+
+    /// <summary>What may be acted on, best first. "Back" is not "Hasselback Potatoes": an action needs a match that starts a word.</summary>
+    internal static IReadOnlyList<AccessibleElement> Candidates(IReadOnlyList<AccessibleElement> matches, string name)
+    {
+        var left = matches.Where(m => name.Length == 0 || m.Name is null || StartsAWord(m.Name, name)).ToList();
+        var ranked = new List<AccessibleElement>();
+        while (PickBest(left, name) is { } best) { ranked.Add(best); left.Remove(best); }
+        return ranked;
+    }
+
+    private static bool StartsAWord(string text, string part)
+    {
+        for (var at = text.IndexOf(part, StringComparison.OrdinalIgnoreCase); at >= 0; at = text.IndexOf(part, at + 1, StringComparison.OrdinalIgnoreCase))
+            if (at == 0 || !char.IsLetterOrDigit(text[at - 1]) || !char.IsLetterOrDigit(part[0])) return true;
+        return false;
     }
 
     /// <summary>The best match, read in full: a search result carries no text, and a text box's name is only its label.</summary>
@@ -194,12 +214,20 @@ internal static class OneShot
     private static async Task<int> ActAsync(BackendProvider provider, string query, string? app,
         Func<IAccessibilityBackend, ElementRef, Task<ActionResult>> act, bool needsYes = true, bool confirmed = false)
     {
-        var target = await ResolveAsync(provider, query, app);
         // Act through the same app-scoped backend that resolved the target, so
         // provider plugins (browser, Medium) keep owning the action path too.
         var backend = await provider.GetForAppAsync(app);
-        var result = needsYes && await Confirmation.RefuseUnconfirmedAsync(provider, target.Ref, confirmed) is { } refused
-            ? refused : await act(backend, target.Ref);
+        AccessibleElement? target = null;
+        ActionResult? result = null;
+        // A match on a page that is not showing is not the one that was meant; the next one may be.
+        foreach (var candidate in Candidates(await MatchesAsync(provider, query, app), ParseQuery(query).Name))
+        {
+            target = candidate;
+            result = needsYes && await Confirmation.RefuseUnconfirmedAsync(provider, target.Ref, confirmed) is { } refused
+                ? refused : await act(backend, target.Ref);
+            if (result.Success || result.Error != ActionResult.NotVisible) break;
+        }
+        if (target is null || result is null) throw NoMatch(query, app);
         AuditLog.Append("cli", $"{query} → [{target.Role}] \"{target.Name}\"", result.Success, result.Path.ToString());
         Console.WriteLine(JsonSerializer.Serialize(new
         {

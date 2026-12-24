@@ -398,12 +398,52 @@ public sealed class AtSpiBackend : IAccessibilityBackend, IApplicationProcessBac
     {
         var states = await GetStateAsync(service, path);
         if (states == ElementState.None) return null; // it tells nothing about itself
-        if ((states & ElementState.Visible) == 0)
-            return ActionResult.Failed(ActionPath.NativeAction, "Element is not visible, so a user could not act on it either.");
+        if ((states & ElementState.Visible) == 0 || await IsInsideHiddenAsync(service, path))
+            return ActionResult.Failed(ActionPath.NativeAction, ActionResult.NotVisible);
         // A greyed-out button takes the action and does nothing: "ok" would be believed.
         return (states & ElementState.Enabled) == 0
             ? ActionResult.Failed(ActionPath.NativeAction, "Element is disabled now. Something else may have to be filled in or chosen first.")
             : null;
+    }
+
+    /// <summary>The page under the current one is hidden, but the buttons on it go on saying that they are visible.</summary>
+    private async Task<bool> IsInsideHiddenAsync(string service, string path)
+    {
+        for (var level = 0; level < 200; level++)
+        {
+            if (await GetParentPathAsync(service, path) is not { } parent || parent == RootPath || parent == path) return false;
+            var states = await GetStateAsync(service, parent);
+            if (states != ElementState.None && (states & ElementState.Visible) == 0) return true;
+            path = parent;
+        }
+        return false;
+    }
+
+    /// <summary>Null when there is none, or when it belongs to another application, such as the desktop.</summary>
+    private async Task<string?> GetParentPathAsync(string service, string path)
+    {
+        MessageBuffer CreateMessage()
+        {
+            using var writer = Bus.GetMessageWriter();
+            writer.WriteMethodCallHeader(destination: service, path: path,
+                @interface: "org.freedesktop.DBus.Properties", member: "Get", signature: "ss");
+            writer.WriteString(AccessibleIface);
+            writer.WriteString("Parent");
+            return writer.CreateMessage();
+        }
+        try
+        {
+            var (owner, parent) = await Bus.CallMethodAsync(CreateMessage(), static (Message m, object? _) =>
+            {
+                var value = m.GetBodyReader().ReadVariantValue();
+                return (value.GetItem(0).GetString(), value.GetItem(1).GetObjectPathAsString());
+            }, null);
+            return owner == service && parent.StartsWith("/org/a11y/atspi/accessible/", StringComparison.Ordinal) && !parent.EndsWith("/null", StringComparison.Ordinal) ? parent : null;
+        }
+        catch (DBusExceptionBase)
+        {
+            return null;
+        }
     }
 
     public async Task<ActionResult> InvokeAsync(ElementRef element, string? action = null, CancellationToken ct = default)
@@ -457,6 +497,8 @@ public sealed class AtSpiBackend : IAccessibilityBackend, IApplicationProcessBac
     public async Task<ActionResult> ClickAsync(ElementRef element, PointerButton button = PointerButton.Left, CancellationToken ct = default)
     {
         var (service, path) = DecodeRef(element);
+        // The pointer would land on whatever covers it.
+        if (await IsInsideHiddenAsync(service, path)) return ActionResult.Failed(ActionPath.InputInjection, ActionResult.NotVisible);
         var bounds = await GetExtentsAsync(service, path);
         if (bounds is null || bounds.Width <= 0 || bounds.Height <= 0)
             return ActionResult.Failed(ActionPath.InputInjection,
