@@ -939,12 +939,16 @@ public sealed class AtSpiBackend : IAccessibilityBackend, IApplicationProcessBac
     private async Task<AccessibleElement> ReadNodeAsync(string service, string path, int maxDepth, CancellationToken ct, bool detail = false)
     {
         ct.ThrowIfCancellationRequested();
-        var name = await GetAccessiblePropertyStringAsync(service, path, "Name");
-        var roleName = await GetRoleNameAsync(service, path);
+        // Everything about a node, and then all its children, is asked at once. The bus answers in its own time, and one
+        // question after another made a 400-part window cost some 2,000 round trips end to end.
+        var nameTask = GetAccessiblePropertyStringAsync(service, path, "Name");
+        var roleTask = GetRoleNameAsync(service, path);
+        var statesTask = GetStateAsync(service, path);
+        var boundsTask = GetExtentsAsync(service, path);
+        var childrenTask = GetChildrenAsync(service, path);
+        await Task.WhenAll(nameTask, roleTask, statesTask, boundsTask, childrenTask);
+        var (name, roleName, states, bounds, children) = (nameTask.Result, roleTask.Result, statesTask.Result, boundsTask.Result, childrenTask.Result);
         var role = AtSpiRoleMap.Normalize(roleName);
-        var states = await GetStateAsync(service, path);
-        var bounds = await GetExtentsAsync(service, path);
-        var children = await GetChildrenAsync(service, path);
 
         // Password fields are always marked Protected and never have their text read.
         var isProtected = role == AccessibleRole.PasswordEdit;
@@ -957,8 +961,9 @@ public sealed class AtSpiBackend : IAccessibilityBackend, IApplicationProcessBac
         if (maxDepth > 0 && children.Count > 0)
         {
             childNodes = new List<AccessibleElement>(children.Count);
-            foreach (var (childSvc, childPath) in children)
-                childNodes.Add(await ReadNodeAsync(childSvc, childPath, maxDepth - 1, ct));
+            // In groups: a spreadsheet can have thousands of cells, and the application has to answer for each.
+            foreach (var group in children.Chunk(64))
+                childNodes.AddRange(await Task.WhenAll(group.Select(c => ReadNodeAsync(c.Service, c.Path, maxDepth - 1, ct))));
         }
 
         return new AccessibleElement
