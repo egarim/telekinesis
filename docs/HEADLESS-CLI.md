@@ -18,6 +18,7 @@ telekinesis read "<query>"  [--app X]     # full detail of the best match
 telekinesis focused                       # currently focused element
 telekinesis snapshot [--app X]            # one-call map of actionable elements
 telekinesis window [--app X]              # what the window says and what can be done, only what is visible
+telekinesis check [--app X] [--strict]    # what nobody can ask for by name: exit 1 on errors (--strict: on warnings too)
 ```
 
 Actions (each invocation needs `--enable-actions`, mirroring `serve`'s posture —
