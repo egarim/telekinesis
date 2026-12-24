@@ -9,7 +9,7 @@ namespace Telekinesis.Cli;
 /// (0 ok, 1 failed, 2 usage/refused). No MCP client, no session — SSH-friendly.
 ///
 ///   perception: apps | tree [--app X] [--depth N] | find "&lt;query&gt;" | read "&lt;query&gt;"
-///               focused | snapshot [--app X]
+///               focused | snapshot [--app X] | window [--app X]
 ///   actions   : click "&lt;query&gt;" | click-at X Y | invoke "&lt;query&gt;" [--action expand]
 ///               set-text "&lt;query&gt;" "&lt;text&gt;" | type "&lt;text&gt;" | press "&lt;keys&gt;"
 ///               launch &lt;exe&gt; [args…]          (all gated behind --enable-actions)
@@ -19,7 +19,7 @@ namespace Telekinesis.Cli;
 /// </summary>
 internal static class OneShot
 {
-    private static readonly string[] Perception = ["apps", "tree", "find", "read", "focused", "snapshot"];
+    private static readonly string[] Perception = ["apps", "tree", "find", "read", "focused", "snapshot", "window"];
     private static readonly string[] Actions = ["click", "click-at", "invoke", "set-text", "type", "press", "launch"];
 
     /// <summary>Every one-shot verb, so the help text can be checked against the
@@ -84,14 +84,15 @@ internal static class OneShot
                 "focused" => Print(await backend.GetFocusedAsync()),
                 "tree" => await TreeAsync(provider, backend, app, Opt("--depth")),
                 "find" => await FindAsync(provider, Operand(operands, 0, "find \"<query>\""), app, Opt("--scope")),
-                "read" => Print(await ResolveAsync(provider, Operand(operands, 0, "read \"<query>\""), app)),
+                "read" => await ReadAsync(provider, Operand(operands, 0, "read \"<query>\""), app),
+                "window" => await WindowAsync(provider, backend, app),
                 "snapshot" => await SnapshotAsync(provider, backend, app),
                 "click" => await ActAsync(provider, Operand(operands, 0, "click \"<query>\""), app,
-                    (b, r) => b.ClickAsync(r, ParseButton(Opt("--button")))),
+                    (b, r) => b.ClickAsync(r, ParseButton(Opt("--button"))), confirmed: args.Contains("--confirmed")),
                 "invoke" => await ActAsync(provider, Operand(operands, 0, "invoke \"<query>\""), app,
-                    (b, r) => b.InvokeAsync(r, Opt("--action"))),
+                    (b, r) => b.InvokeAsync(r, Opt("--action")), confirmed: args.Contains("--confirmed")),
                 "set-text" => await ActAsync(provider, Operand(operands, 0, "set-text \"<query>\" \"<text>\""), app,
-                    (b, r) => b.SetTextAsync(r, Operand(operands, 1, "set-text \"<query>\" \"<text>\""))),
+                    (b, r) => b.SetTextAsync(r, Operand(operands, 1, "set-text \"<query>\" \"<text>\"")), needsYes: false),
                 "click-at" => await ClickAtAsync(backend, operands),
                 "type" => PrintAction("type", "(focused)",
                     await backend.TypeTextAsync(Operand(operands, 0, "type \"<text>\""))),
@@ -139,9 +140,10 @@ internal static class OneShot
         return (null, query);
     }
 
-    /// <summary>Best live match for a query, preferring exact name, then visible+enabled.</summary>
+    /// <summary>Best live match for a query, preferring a visible exact name, then any exact name, then visible+enabled.</summary>
     internal static AccessibleElement? PickBest(IReadOnlyList<AccessibleElement> matches, string name) =>
-        matches.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase))
+        matches.FirstOrDefault(m => (m.States & ElementState.Visible) != 0 && string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase))
+        ?? matches.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase))
         ?? matches.FirstOrDefault(m =>
             (m.States & ElementState.Visible) != 0 && (m.States & ElementState.Enabled) != 0)
         ?? matches.FirstOrDefault();
@@ -162,14 +164,30 @@ internal static class OneShot
                 (app is null ? "" : $" in {app}") + ".");
     }
 
+    /// <summary>The best match, read in full: a search result carries no text, and a text box's name is only its label.</summary>
+    private static async Task<int> ReadAsync(BackendProvider provider, string query, string? app)
+    {
+        var target = await ResolveAsync(provider, query, app);
+        var backend = await provider.GetForAppAsync(target.Ref.ApplicationId);
+        return Print(await backend.ReadElementAsync(target.Ref));
+    }
+
+    private static async Task<int> WindowAsync(BackendProvider provider, IAccessibilityBackend backend, string? app)
+    {
+        app ??= (await backend.GetFocusedAsync()
+            ?? throw new InvalidOperationException("No --app given and nothing has focus.")).Ref.ApplicationId;
+        return Print(await WindowReader.ReadAsync(await provider.GetForAppAsync(app), app));
+    }
+
     private static async Task<int> ActAsync(BackendProvider provider, string query, string? app,
-        Func<IAccessibilityBackend, ElementRef, Task<ActionResult>> act)
+        Func<IAccessibilityBackend, ElementRef, Task<ActionResult>> act, bool needsYes = true, bool confirmed = false)
     {
         var target = await ResolveAsync(provider, query, app);
         // Act through the same app-scoped backend that resolved the target, so
         // provider plugins (browser, Medium) keep owning the action path too.
         var backend = await provider.GetForAppAsync(app);
-        var result = await act(backend, target.Ref);
+        var result = needsYes && await Confirmation.RefuseUnconfirmedAsync(provider, target.Ref, confirmed) is { } refused
+            ? refused : await act(backend, target.Ref);
         AuditLog.Append("cli", $"{query} → [{target.Role}] \"{target.Name}\"", result.Success, result.Path.ToString());
         Console.WriteLine(JsonSerializer.Serialize(new
         {

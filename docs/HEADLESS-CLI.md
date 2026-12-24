@@ -17,6 +17,7 @@ telekinesis find "<query>" [--app X] [--scope window|page|chrome]
 telekinesis read "<query>"  [--app X]     # full detail of the best match
 telekinesis focused                       # currently focused element
 telekinesis snapshot [--app X]            # one-call map of actionable elements
+telekinesis window [--app X]              # what the window says and what can be done, only what is visible
 ```
 
 Actions (each invocation needs `--enable-actions`, mirroring `serve`'s posture —
@@ -25,12 +26,16 @@ default is perception-only):
 ```
 telekinesis launch <exe> [args…]          # start a GUI app on the INTERACTIVE desktop
 telekinesis click "<query>"   [--app X] [--button left|middle|right]
-telekinesis invoke "<query>"  [--app X] [--action invoke|expand|collapse|toggle|select]
+telekinesis invoke "<query>"  [--app X] [--action invoke|expand|collapse|toggle|select] [--confirmed]
 telekinesis set-text "<query>" "<text>" [--app X]
 telekinesis click-at <x> <y>
 telekinesis type "<text>"                 # into the focused element
 telekinesis press "<keys>"                # e.g. "ctrl+s", "enter"
 ```
+
+On Linux `--app` takes the application's name or a window's title as well as its id. An element whose app marks it
+`requiresConfirmation` ([Medium](MEDIUM.md)) is refused by `click` and `invoke` unless `--confirmed` says that a person
+agreed to exactly that action.
 
 `telekinesis assert` is the matching boolean probe — use it after an action to wait for
 the effect:

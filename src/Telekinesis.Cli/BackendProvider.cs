@@ -36,7 +36,11 @@ public sealed class BackendProvider : IAsyncDisposable
         // Provider resolution first (browser/vision/etc.), then Medium enrichment on top,
         // so they compose rather than compete. Non-Medium apps are returned untouched.
         var resolved = Registry.ResolveFor(backend, applicationId);
-        var medium = _medium.GetOrAdd(applicationId, MediumDiscovery.TryLoad);
+        // By process, not by name or bus address: a restarted app gets a new process and its manifest is read again.
+        var process = backend is IApplicationProcessBackend processes && !applicationId.StartsWith("pid:", StringComparison.Ordinal)
+            ? await processes.GetProcessIdAsync(applicationId, ct) is { } pid ? $"pid:{pid}" : null
+            : applicationId;
+        var medium = process is null ? null : _medium.GetOrAdd(process, MediumDiscovery.TryLoad);
         return medium is null ? resolved : new MediumEnrichingBackend(resolved, medium);
     }
 

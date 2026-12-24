@@ -114,6 +114,7 @@ internal static class ScenarioRunner
                 : v?.DeepClone();
 
         string? S(string key) => a.TryGetValue(key, out var v) ? (string?)v?.AsValue() : null;
+        bool B(string key) => a.TryGetValue(key, out var v) && v is not null && (v.GetValueKind() == JsonValueKind.True || v.ToString() == "true");
         int I(string key, int fallback = 0) => a.TryGetValue(key, out var v) && v is not null ? (int)v.AsValue() : fallback;
 
         var result = tool switch
@@ -127,10 +128,10 @@ internal static class ScenarioRunner
             "highlight" => await PerceptionTools.Highlight(provider, S("elementId"), S("applicationId"), S("region"), S("label"), I("durationMs"), default),
             "assert_element" => await AssertTools.AssertElement(provider, S("role"), S("nameContains"), S("applicationId"), S("mustBe"), I("timeoutMs", 3000), default),
             "recall_targets" => await VisionTools.RecallTargets(provider, memoryService, S("applicationId")!, a.TryGetValue("show", out var sh) && sh is not null && (bool)sh.AsValue(), default),
-            "invoke" => await ActionTools.Invoke(provider, memoryService, S("elementId")!, S("applicationId")!, S("action"), default),
+            "invoke" => await ActionTools.Invoke(provider, memoryService, S("elementId")!, S("applicationId")!, S("action"), B("confirmed"), default),
             "set_text" => await ActionTools.SetText(provider, memoryService, S("elementId")!, S("applicationId")!, S("text") ?? "", default),
             "set_value" => await ActionTools.SetValue(provider, S("elementId")!, S("applicationId")!, (double)a["value"]!.AsValue(), default),
-            "click" => await ActionTools.Click(provider, memoryService, S("elementId")!, S("applicationId")!, S("button"), default),
+            "click" => await ActionTools.Click(provider, memoryService, S("elementId")!, S("applicationId")!, S("button"), B("confirmed"), default),
             "type_text" => await ActionTools.TypeText(provider, S("text") ?? "", default),
             "press_keys" => await ActionTools.PressKeys(provider, S("combination") ?? "", default),
             "click_at" => await ActionTools.ClickAt(provider, memoryService, I("x"), I("y"), S("button"), default),
