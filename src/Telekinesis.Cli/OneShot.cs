@@ -19,7 +19,7 @@ namespace Telekinesis.Cli;
 /// </summary>
 internal static class OneShot
 {
-    private static readonly string[] Perception = ["apps", "tree", "find", "read", "focused", "snapshot", "window"];
+    private static readonly string[] Perception = ["apps", "tree", "find", "read", "focused", "snapshot", "window", "check"];
     private static readonly string[] Actions = ["click", "click-at", "invoke", "set-text", "type", "press", "launch"];
 
     /// <summary>Every one-shot verb, so the help text can be checked against the
@@ -86,6 +86,7 @@ internal static class OneShot
                 "find" => await FindAsync(provider, Operand(operands, 0, "find \"<query>\""), app, Opt("--scope")),
                 "read" => await ReadAsync(provider, Operand(operands, 0, "read \"<query>\""), app),
                 "window" => await WindowAsync(provider, backend, app),
+                "check" => await CheckAsync(provider, backend, app, args.Contains("--json"), args.Contains("--strict")),
                 "snapshot" => await SnapshotAsync(provider, backend, app),
                 "click" => await ActAsync(provider, Operand(operands, 0, "click \"<query>\""), app,
                     (b, r) => b.ClickAsync(r, ParseButton(Opt("--button"))), confirmed: args.Contains("--confirmed")),
@@ -177,6 +178,17 @@ internal static class OneShot
         app ??= (await backend.GetFocusedAsync()
             ?? throw new InvalidOperationException("No --app given and nothing has focus.")).Ref.ApplicationId;
         return Print(await WindowReader.ReadAsync(await provider.GetForAppAsync(app), app));
+    }
+
+    /// <summary>Fails (1) on an error, and with --strict on a warning too, so a build can stop on it.</summary>
+    private static async Task<int> CheckAsync(BackendProvider provider, IAccessibilityBackend backend, string? app, bool json, bool strict)
+    {
+        app ??= (await backend.GetFocusedAsync()
+            ?? throw new InvalidOperationException("No --app given and nothing has focus.")).Ref.ApplicationId;
+        var report = AccessCheck.Describe(await (await provider.GetForAppAsync(app)).GetTreeAsync(app, maxDepth: 120));
+        if (json) Print(report);
+        else Console.WriteLine(AccessCheck.Text(report));
+        return report.Errors > 0 || strict && report.Warnings > 0 ? 1 : 0;
     }
 
     private static async Task<int> ActAsync(BackendProvider provider, string query, string? app,

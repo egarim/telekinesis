@@ -397,8 +397,12 @@ public sealed class AtSpiBackend : IAccessibilityBackend, IApplicationProcessBac
     private async Task<ActionResult?> RefuseHiddenAsync(string service, string path)
     {
         var states = await GetStateAsync(service, path);
-        return states != ElementState.None && (states & ElementState.Visible) == 0
-            ? ActionResult.Failed(ActionPath.NativeAction, "Element is not visible, so a user could not act on it either.")
+        if (states == ElementState.None) return null; // it tells nothing about itself
+        if ((states & ElementState.Visible) == 0)
+            return ActionResult.Failed(ActionPath.NativeAction, "Element is not visible, so a user could not act on it either.");
+        // A greyed-out button takes the action and does nothing: "ok" would be believed.
+        return (states & ElementState.Enabled) == 0
+            ? ActionResult.Failed(ActionPath.NativeAction, "Element is disabled now. Something else may have to be filled in or chosen first.")
             : null;
     }
 

@@ -14,6 +14,8 @@ public static class PerceptionTools
 {
     internal static readonly JsonSerializerOptions Json = new()
     {
+        // Real applications nest deeper than the default of 64 (Uno Chefs: over 70), and a tree adds two levels for each.
+        MaxDepth = 1024,
         WriteIndented = false,
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
     };
