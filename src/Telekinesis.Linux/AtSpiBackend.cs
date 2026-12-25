@@ -11,7 +11,7 @@ namespace Telekinesis.Linux;
 /// Action/EditableText where available and will fall back to uinput injection
 /// (see InputInjector) — the injection path is the next milestone.
 /// </summary>
-public sealed class AtSpiBackend : IAccessibilityBackend
+public sealed class AtSpiBackend : IAccessibilityBackend, IApplicationProcessBackend
 {
     private const string RegistryService = "org.a11y.atspi.Registry";
     private const string RootPath = "/org/a11y/atspi/accessible/root";
@@ -140,15 +140,71 @@ public sealed class AtSpiBackend : IAccessibilityBackend
         foreach (var (service, path) in children)
         {
             var name = await GetAccessiblePropertyStringAsync(service, path, "Name");
-            apps.Add(new ApplicationInfo(Id: service, Name: name ?? service, ProcessId: null));
+            apps.Add(new ApplicationInfo(Id: service, Name: name ?? service, ProcessId: await GetConnectionProcessIdAsync(service)));
         }
         return apps;
+    }
+
+    /// <summary>
+    /// Accepts an application's name as well as its bus address. A name must never reach the bus as an address:
+    /// "Telekinesis Voice" is not a valid one, and the daemon answers an invalid message by closing the connection.
+    /// Several windows of one app can each be on the bus under the same name; the one whose window has the name wins.
+    /// </summary>
+    private async Task<string> ResolveApplicationAsync(string idOrName, CancellationToken ct)
+    {
+        if (idOrName.StartsWith(':')) return idOrName;
+        var apps = await ListApplicationsAsync(ct);
+        if (apps.Any(a => a.Id == idOrName)) return idOrName;
+        var named = apps.Where(a => string.Equals(a.Name, idOrName, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (named.Count == 0)
+            named = apps.Where(a => a.Name.Contains(idOrName, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (named.Count != 1)
+        {
+            // Also how a second window is reached: its title ("Telekinesis Voice assistant") is not the app's name.
+            var byWindow = new List<ApplicationInfo>();
+            foreach (var app in named.Count > 0 ? named : apps)
+                foreach (var (service, path) in await GetChildrenAsync(app.Id, RootPath))
+                    if (string.Equals(await GetAccessiblePropertyStringAsync(service, path, "Name"), idOrName, StringComparison.OrdinalIgnoreCase))
+                    { byWindow.Add(app); break; }
+            if (byWindow.Count > 0) named = byWindow;
+        }
+        return named.Count switch
+        {
+            1 => named[0].Id,
+            0 => throw new InvalidOperationException($"No application named \"{idOrName}\". Running: {string.Join(", ", apps.Select(a => a.Name).Distinct())}."),
+            _ => throw new InvalidOperationException($"\"{idOrName}\" matches several applications: {string.Join(", ", named.Select(a => $"{a.Name} ({a.Id})"))}. Use the id."),
+        };
+    }
+
+    public async Task<int?> GetProcessIdAsync(string applicationId, CancellationToken ct = default) =>
+        await GetConnectionProcessIdAsync(await ResolveApplicationAsync(applicationId, ct));
+
+    /// <summary>The process behind a bus connection, as the bus daemon itself knows it.</summary>
+    private async Task<int?> GetConnectionProcessIdAsync(string service)
+    {
+        MessageBuffer CreateMessage()
+        {
+            using var writer = Bus.GetMessageWriter();
+            writer.WriteMethodCallHeader(destination: "org.freedesktop.DBus", path: "/org/freedesktop/DBus",
+                @interface: "org.freedesktop.DBus", member: "GetConnectionUnixProcessID", signature: "s");
+            writer.WriteString(service);
+            return writer.CreateMessage();
+        }
+        try
+        {
+            return await Bus.CallMethodAsync(CreateMessage(),
+                static (Message m, object? _) => (int?)m.GetBodyReader().ReadUInt32(), null);
+        }
+        catch (DBusExceptionBase)
+        {
+            return null; // it closed meanwhile
+        }
     }
 
     public async Task<AccessibleElement> GetTreeAsync(string applicationId, int maxDepth = 3, CancellationToken ct = default)
     {
         // Application roots live at the well-known root path within each app's connection.
-        return await ReadNodeAsync(applicationId, RootPath, maxDepth, ct);
+        return await ReadNodeAsync(await ResolveApplicationAsync(applicationId, ct), RootPath, maxDepth, ct);
     }
 
     public async Task<AccessibleElement> GetSubtreeAsync(ElementRef element, int maxDepth = 3, CancellationToken ct = default)
@@ -178,7 +234,7 @@ public sealed class AtSpiBackend : IAccessibilityBackend
         if (query.Within is { } within)
             queue.Enqueue(DecodeRef(within));
         else if (!string.IsNullOrEmpty(query.ApplicationId))
-            queue.Enqueue((query.ApplicationId, RootPath));
+            queue.Enqueue((await ResolveApplicationAsync(query.ApplicationId, ct), RootPath));
         else
             foreach (var app in await ListApplicationsAsync(ct))
                 queue.Enqueue((app.Id, RootPath));
@@ -218,6 +274,8 @@ public sealed class AtSpiBackend : IAccessibilityBackend
 
             if (query.ExcludeDocumentContent && role == AccessibleRole.Document)
                 continue; // chrome-only search: the page lives beneath Documents
+            if (role == AccessibleRole.ScrollBar)
+                continue; // its arrows and track are not controls of their own; SetValue moves the bar
             foreach (var child in await GetChildrenAsync(service, path))
                 queue.Enqueue(child);
         }
@@ -242,7 +300,7 @@ public sealed class AtSpiBackend : IAccessibilityBackend
         var (service, path) = DecodeRef(element);
         try
         {
-            return await ReadNodeAsync(service, path, maxDepth: 0, ct);
+            return await ReadNodeAsync(service, path, maxDepth: 0, ct, detail: true);
         }
         catch (DBusExceptionBase)
         {
@@ -253,7 +311,8 @@ public sealed class AtSpiBackend : IAccessibilityBackend
     public async Task<AccessibleElement?> GetFocusedAsync(CancellationToken ct = default)
     {
         await EnsureEventsAsync(ct);
-        var focused = _lastFocused;
+        // Events only tell of changes after we started listening; a one-shot call has to look for the focus itself.
+        var focused = _lastFocused ?? await FindFocusedAsync(ct);
         if (focused is null) return null;
         try
         {
@@ -263,6 +322,47 @@ public sealed class AtSpiBackend : IAccessibilityBackend
         {
             return null;
         }
+    }
+
+    private async Task<ElementRef?> FindFocusedAsync(CancellationToken ct)
+    {
+        // Every window can remember a focused control; the active window's is the one that has the keyboard.
+        ElementRef? fallback = null;
+        foreach (var app in await ListApplicationsAsync(ct))
+        {
+            IReadOnlyList<(string Service, string Path)> windows;
+            try { windows = await GetChildrenAsync(app.Id, RootPath); }
+            catch (DBusExceptionBase) { continue; } // it closed meanwhile
+            foreach (var (service, path) in windows)
+            {
+                var active = (await GetStateAsync(service, path) & ElementState.Active) != 0;
+                if (!active && fallback is not null) continue;
+                var found = await FindFocusedInAsync(service, path, ct);
+                if (found is null) continue;
+                if (active) return found;
+                fallback ??= found;
+            }
+        }
+        return fallback;
+    }
+
+    private async Task<ElementRef?> FindFocusedInAsync(string windowService, string windowPath, CancellationToken ct)
+    {
+        const int NodeCap = 5_000;
+        ElementRef? deepest = null;
+        var queue = new Queue<(string Service, string Path)>([(windowService, windowPath)]);
+        for (var visited = 0; queue.Count > 0 && visited < NodeCap; visited++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var (service, path) = queue.Dequeue();
+            try
+            {
+                if ((await GetStateAsync(service, path) & ElementState.Focused) != 0) deepest = EncodeRef(service, path);
+                foreach (var child in await GetChildrenAsync(service, path)) queue.Enqueue(child);
+            }
+            catch (DBusExceptionBase) { /* the element went away while we looked */ }
+        }
+        return deepest;
     }
 
     public async Task<AccessibilityEvent?> WaitForEventAsync(string kind, TimeSpan timeout, CancellationToken ct = default)
@@ -290,12 +390,81 @@ public sealed class AtSpiBackend : IAccessibilityBackend
 
     // ---- Actions ----
 
+    /// <summary>
+    /// A user can only press what is on the screen, and an agent gets no more than that: some toolkits keep the
+    /// buttons of a hidden panel in the tree, working. Null when the element may be acted on.
+    /// </summary>
+    private async Task<ActionResult?> RefuseHiddenAsync(string service, string path)
+    {
+        var states = await GetStateAsync(service, path);
+        if (states == ElementState.None) return null; // it tells nothing about itself
+        if ((states & ElementState.Visible) == 0 || await IsInsideHiddenAsync(service, path))
+            return ActionResult.Failed(ActionPath.NativeAction, ActionResult.NotVisible);
+        // A greyed-out button takes the action and does nothing: "ok" would be believed.
+        return (states & ElementState.Enabled) == 0
+            ? ActionResult.Failed(ActionPath.NativeAction, "Element is disabled now. Something else may have to be filled in or chosen first.")
+            : null;
+    }
+
+    /// <summary>The page under the current one is hidden, but the buttons on it go on saying that they are visible.</summary>
+    private async Task<bool> IsInsideHiddenAsync(string service, string path)
+    {
+        for (var level = 0; level < 200; level++)
+        {
+            if (await GetParentPathAsync(service, path) is not { } parent || parent == RootPath || parent == path) return false;
+            var states = await GetStateAsync(service, parent);
+            if (states != ElementState.None && (states & ElementState.Visible) == 0) return true;
+            path = parent;
+        }
+        return false;
+    }
+
+    /// <summary>Null when there is none, or when it belongs to another application, such as the desktop.</summary>
+    private async Task<string?> GetParentPathAsync(string service, string path)
+    {
+        MessageBuffer CreateMessage()
+        {
+            using var writer = Bus.GetMessageWriter();
+            writer.WriteMethodCallHeader(destination: service, path: path,
+                @interface: "org.freedesktop.DBus.Properties", member: "Get", signature: "ss");
+            writer.WriteString(AccessibleIface);
+            writer.WriteString("Parent");
+            return writer.CreateMessage();
+        }
+        try
+        {
+            var (owner, parent) = await Bus.CallMethodAsync(CreateMessage(), static (Message m, object? _) =>
+            {
+                var value = m.GetBodyReader().ReadVariantValue();
+                return (value.GetItem(0).GetString(), value.GetItem(1).GetObjectPathAsString());
+            }, null);
+            return owner == service && parent.StartsWith("/org/a11y/atspi/accessible/", StringComparison.Ordinal) && !parent.EndsWith("/null", StringComparison.Ordinal) ? parent : null;
+        }
+        catch (DBusExceptionBase)
+        {
+            return null;
+        }
+    }
+
     public async Task<ActionResult> InvokeAsync(ElementRef element, string? action = null, CancellationToken ct = default)
     {
         var (service, path) = DecodeRef(element);
+        if (await RefuseHiddenAsync(service, path) is { } refused) return refused;
         // Try the native accessibility action first (index 0 = the default action).
-        if (await DoActionAsync(service, path, 0))
+        var index = 0;
+        if (!string.IsNullOrEmpty(action) && !action.Equals("invoke", StringComparison.OrdinalIgnoreCase))
+        {
+            var offered = await GetActionNamesAsync(service, path);
+            index = offered.ToList().FindIndex(a => a.Contains(action, StringComparison.OrdinalIgnoreCase));
+            // Never press the default instead of what was asked for.
+            if (index < 0)
+                return ActionResult.Failed(ActionPath.NativeAction,
+                    $"Element has no '{action}' action. It offers: {(offered.Count == 0 ? "none" : string.Join(", ", offered))}.");
+        }
+        if (await DoActionAsync(service, path, index))
             return ActionResult.Native();
+        if (index > 0 || !string.IsNullOrEmpty(action) && !action.Equals("invoke", StringComparison.OrdinalIgnoreCase))
+            return ActionResult.Failed(ActionPath.NativeAction, $"The application refused '{action}'.");
         // Fall back to a pointer click at the element's center.
         return await ClickAsync(element, PointerButton.Left, ct);
     }
@@ -303,6 +472,7 @@ public sealed class AtSpiBackend : IAccessibilityBackend
     public async Task<ActionResult> SetTextAsync(ElementRef element, string text, CancellationToken ct = default)
     {
         var (service, path) = DecodeRef(element);
+        if (await RefuseHiddenAsync(service, path) is { } refused) return refused;
         if (await SetEditableTextAsync(service, path, text))
             return ActionResult.Native();
         // Fallback: focus via click, select all, type over the selection.
@@ -317,6 +487,7 @@ public sealed class AtSpiBackend : IAccessibilityBackend
     public async Task<ActionResult> SetValueAsync(ElementRef element, double value, CancellationToken ct = default)
     {
         var (service, path) = DecodeRef(element);
+        if (await RefuseHiddenAsync(service, path) is { } refused) return refused;
         if (await SetValuePropertyAsync(service, path, value))
             return ActionResult.Native();
         return ActionResult.Failed(ActionPath.NativeAction,
@@ -326,6 +497,8 @@ public sealed class AtSpiBackend : IAccessibilityBackend
     public async Task<ActionResult> ClickAsync(ElementRef element, PointerButton button = PointerButton.Left, CancellationToken ct = default)
     {
         var (service, path) = DecodeRef(element);
+        // The pointer would land on whatever covers it.
+        if (await IsInsideHiddenAsync(service, path)) return ActionResult.Failed(ActionPath.InputInjection, ActionResult.NotVisible);
         var bounds = await GetExtentsAsync(service, path);
         if (bounds is null || bounds.Width <= 0 || bounds.Height <= 0)
             return ActionResult.Failed(ActionPath.InputInjection,
@@ -445,7 +618,7 @@ public sealed class AtSpiBackend : IAccessibilityBackend
             // Watch StateChanged from any sender/path; filter by minor client-side.
             // Body signature is "siiv(so)": minor, detail1, detail2, any_data, (source).
             var sub = await Bus.WatchSignalAsync(
-                null!, EventObjectIface, null!, "StateChanged",
+                null!, null!, EventObjectIface, "StateChanged",
                 (Message m, object? _) =>
                 {
                     var reader = m.GetBodyReader();
@@ -514,6 +687,40 @@ public sealed class AtSpiBackend : IAccessibilityBackend
     }
 
     // ---- Native action D-Bus helpers ----
+
+    /// <summary>org.a11y.atspi.Action.GetActions() → a(sss): name, description, key binding. Empty if no Action interface.</summary>
+    private async Task<IReadOnlyList<string>> GetActionNamesAsync(string service, string path)
+    {
+        MessageBuffer CreateMessage()
+        {
+            using var writer = Bus.GetMessageWriter();
+            writer.WriteMethodCallHeader(destination: service, path: path,
+                @interface: "org.a11y.atspi.Action", member: "GetActions");
+            return writer.CreateMessage();
+        }
+        try
+        {
+            return await Bus.CallMethodAsync(CreateMessage(),
+                static (Message m, object? _) =>
+                {
+                    var reader = m.GetBodyReader();
+                    var names = new List<string>();
+                    var end = reader.ReadArrayStart(DBusType.Struct);
+                    while (reader.HasNext(end))
+                    {
+                        reader.AlignStruct();
+                        names.Add(reader.ReadString());
+                        reader.ReadString();
+                        reader.ReadString();
+                    }
+                    return (IReadOnlyList<string>)names;
+                }, null);
+        }
+        catch (DBusExceptionBase)
+        {
+            return [];
+        }
+    }
 
     /// <summary>org.a11y.atspi.Action.DoAction(i index) → b. False if no Action interface.</summary>
     private async Task<bool> DoActionAsync(string service, string path, int index)
@@ -775,15 +982,19 @@ public sealed class AtSpiBackend : IAccessibilityBackend
         }
     }
 
-    private async Task<AccessibleElement> ReadNodeAsync(string service, string path, int maxDepth, CancellationToken ct)
+    private async Task<AccessibleElement> ReadNodeAsync(string service, string path, int maxDepth, CancellationToken ct, bool detail = false)
     {
         ct.ThrowIfCancellationRequested();
-        var name = await GetAccessiblePropertyStringAsync(service, path, "Name");
-        var roleName = await GetRoleNameAsync(service, path);
+        // Everything about a node, and then all its children, is asked at once. The bus answers in its own time, and one
+        // question after another made a 400-part window cost some 2,000 round trips end to end.
+        var nameTask = GetAccessiblePropertyStringAsync(service, path, "Name");
+        var roleTask = GetRoleNameAsync(service, path);
+        var statesTask = GetStateAsync(service, path);
+        var boundsTask = GetExtentsAsync(service, path);
+        var childrenTask = GetChildrenAsync(service, path);
+        await Task.WhenAll(nameTask, roleTask, statesTask, boundsTask, childrenTask);
+        var (name, roleName, states, bounds, children) = (nameTask.Result, roleTask.Result, statesTask.Result, boundsTask.Result, childrenTask.Result);
         var role = AtSpiRoleMap.Normalize(roleName);
-        var states = await GetStateAsync(service, path);
-        var bounds = await GetExtentsAsync(service, path);
-        var children = await GetChildrenAsync(service, path);
 
         // Password fields are always marked Protected and never have their text read.
         var isProtected = role == AccessibleRole.PasswordEdit;
@@ -796,8 +1007,9 @@ public sealed class AtSpiBackend : IAccessibilityBackend
         if (maxDepth > 0 && children.Count > 0)
         {
             childNodes = new List<AccessibleElement>(children.Count);
-            foreach (var (childSvc, childPath) in children)
-                childNodes.Add(await ReadNodeAsync(childSvc, childPath, maxDepth - 1, ct));
+            // In groups: a spreadsheet can have thousands of cells, and the application has to answer for each.
+            foreach (var group in children.Chunk(64))
+                childNodes.AddRange(await Task.WhenAll(group.Select(c => ReadNodeAsync(c.Service, c.Path, maxDepth - 1, ct))));
         }
 
         return new AccessibleElement
@@ -809,6 +1021,9 @@ public sealed class AtSpiBackend : IAccessibilityBackend
             States = states,
             Bounds = bounds,
             Text = text,
+            // One element read on its own gets the details that would slow a whole tree down.
+            Actions = detail ? await GetActionNamesAsync(service, path) : [],
+            AutomationId = detail && await GetAccessiblePropertyStringAsync(service, path, "AccessibleId") is { Length: > 0 } id ? id : null,
             ChildCount = children.Count,
             Children = childNodes,
         };

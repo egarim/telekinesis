@@ -30,6 +30,17 @@ public class OneShotTests
     };
 
     [Fact]
+    public void An_action_never_takes_a_match_in_the_middle_of_a_word()
+    {
+        static AccessibleElement Button(string name) => new()
+        {
+            Ref = new ElementRef(name, "app"), Role = AccessibleRole.Button, NativeRole = "push button", Name = name, States = ElementState.Visible | ElementState.Enabled,
+        };
+        Assert.Empty(OneShot.Candidates([Button("Hasselback Potatoes")], "Back"));
+        Assert.Equal(["Back", "Go back"], OneShot.Candidates([Button("Go back"), Button("Hasselback Potatoes"), Button("Back")], "back").Select(e => e.Name));
+    }
+
+    [Fact]
     public void PickBest_prefers_exact_name_then_visible_enabled_then_first()
     {
         var exact = El("Save", ElementState.None);

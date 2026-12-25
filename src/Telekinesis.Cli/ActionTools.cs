@@ -21,10 +21,13 @@ public static class ActionTools
         [Description("Element id from a previous query.")] string elementId,
         [Description("Owning application id.")] string applicationId,
         [Description("Optional specific action: invoke (default), expand, collapse, toggle, select.")] string? action,
+        [Description("True only when the person agreed to exactly this action. Needed for elements marked RequiresConfirmation.")] bool confirmed,
         CancellationToken ct)
     {
         var backend = await provider.GetConnectedAsync(ct);
         var reference = new ElementRef(elementId, applicationId);
+        if (await Confirmation.RefuseUnconfirmedAsync(provider, reference, confirmed, ct) is { } refused)
+            return Audit(string.IsNullOrEmpty(action) ? "invoke" : action, elementId, refused);
         var result = await backend.InvokeAsync(reference, action, ct);
         if (result.Success)
             await memoryService.LearnFromElementAsync(backend, reference, ct);
@@ -68,11 +71,14 @@ public static class ActionTools
         VisionMemoryService memoryService,
         string elementId, string applicationId,
         [Description("left, middle or right (default left).")] string? button,
+        [Description("True only when the person agreed to exactly this action. Needed for elements marked RequiresConfirmation.")] bool confirmed,
         CancellationToken ct)
     {
         var backend = await provider.GetConnectedAsync(ct);
         var btn = Enum.TryParse<PointerButton>(button, ignoreCase: true, out var b) ? b : PointerButton.Left;
         var reference = new ElementRef(elementId, applicationId);
+        if (await Confirmation.RefuseUnconfirmedAsync(provider, reference, confirmed, ct) is { } refused)
+            return Audit("click", elementId, refused);
         var result = await backend.ClickAsync(reference, btn, ct);
         if (result.Success)
             await memoryService.LearnFromElementAsync(backend, reference, ct);

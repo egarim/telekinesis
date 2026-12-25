@@ -96,13 +96,13 @@ live; then it computes 7+7 with each click telegraphed
 
 ## Every tool
 
-All 31 MCP tools, by tier. **Perception** loads in every mode, including
+All 32 MCP tools, by tier. **Perception** loads in every mode, including
 `--read-only` and over `serve` without `--enable-actions`; **action** needs
 actions enabled.
 
 | Tier | Tools |
 |---|---|
-| Perception — tree | `list_applications` `get_tree` `find_elements` `read_element` `get_focused` `wait_for` `assert_element` `highlight` |
+| Perception — tree | `list_applications` `get_tree` `find_elements` `read_element` `read_window` `get_focused` `wait_for` `assert_element` `highlight` |
 | Perception — browsers | `read_page` |
 | Perception — vision | `screenshot` `parse_screen` `recall_targets` |
 | Perception — CDP *(opt-in)* | `browser_targets` `browser_console` `browser_network` |
