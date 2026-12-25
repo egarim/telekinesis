@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Only a package: the analyzer from Telekinesis.Medium.Generators and the file that hands it the XAML. No code of its own. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <NoWarn>$(NoWarn);NU5128;NU5100</NoWarn>
+    <PackageId>Telekinesis.AccessCheck</PackageId>
+    <Version>0.1.0-preview.1</Version>
+    <Authors>Joche Ojeda</Authors>
+    <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/egarim/telekinesis</RepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>accessibility;uno-platform;winui;xaml;analyzer;screen-reader</PackageTags>
+    <Description>Build warnings for WinUI and Uno Platform apps: which controls have no name, so a screen reader, a voice or an agent cannot use them. File, line and a suggestion. Adds nothing to the app.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Telekinesis.Medium.Generators/Telekinesis.Medium.Generators.csproj" ReferenceOutputAssembly="false" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="build/Telekinesis.AccessCheck.targets" Pack="true" PackagePath="build/" />
+    <None Include="../../skills/usable-by-everyone/SKILL.md" Pack="true" PackagePath="skill/" />
+    <None Include="../Telekinesis.Medium.Generators/bin/$(Configuration)/netstandard2.0/Telekinesis.Medium.Generators.dll" Pack="true" PackagePath="analyzers/dotnet/cs/" Visible="false" />
+  </ItemGroup>
+
+</Project>

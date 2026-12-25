@@ -1,0 +1,64 @@
+# Publish to nuget.org. Started by hand only: Actions, "Publish to NuGet", Run workflow.
+#
+# No API key is stored anywhere. nuget.org trusts this file (Trusted Publishing). Once, on nuget.org, under your name,
+# Trusted Publishing: owner egarim, repository telekinesis, workflow publish.yml, environment nuget. Then, in this
+# repository's settings, a variable NUGET_USER with your nuget.org user name.
+#
+# A version that is on nuget.org already is skipped, so raise <Version> in the project first.
+name: Publish to NuGet
+
+on:
+  workflow_dispatch:
+    inputs:
+      push:
+        description: Publish for real (off = only build and test the packages)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test
+        run: |
+          set -euo pipefail
+          for p in Cli.Tests Medium.Tests Medium.Generators.Tests Medium.Blazor.Tests; do
+            dotnet test "src/Telekinesis.$p/Telekinesis.$p.csproj" -c Release --nologo
+          done
+      - run: scripts/pack-tool.sh
+      - run: scripts/pack-access-check.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: artifacts/packages/*.nupkg
+          if-no-files-found: error
+
+  push:
+    needs: pack
+    if: inputs.push && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: nuget
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - run: dotnet nuget push "*.nupkg" --api-key "$KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+        env:
+          KEY: ${{ steps.login.outputs.NUGET_API_KEY }}

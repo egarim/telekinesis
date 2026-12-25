@@ -33,6 +33,7 @@ public class XamlAccessAnalyzerTests
     [InlineData("<AppBarButton uen:Navigation.Request=\"!Profile\"><AppBarButton.Icon><PathIcon /></AppBarButton.Icon></AppBarButton>", "\"Profile\"")]
     [InlineData("<Button Command=\"{Binding ShareRecipeCommand}\"><PathIcon /></Button>", "\"Share recipe\"")]
     [InlineData("<Button><PathIcon /></Button>", "by name")]
+    [InlineData("<Button Click=\"OnCart\"><PathIcon /></Button>", "\"Cart\"")]
     public async Task An_icon_button_without_a_name_is_reported_on_its_line_with_a_suggestion(string xaml, string said)
     {
         var only = Assert.Single(await Check(xaml));
