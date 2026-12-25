@@ -120,6 +120,7 @@ public sealed class XamlAccessAnalyzer : DiagnosticAnalyzer
         if (word is null || word.Length == 0 || !word.All(c => char.IsLetterOrDigit(c) || c == '_')) return "";
         foreach (var end in new[] { "Command", "Button", "_Click", "Clicked" })
             if (word.Length > end.Length && word.EndsWith(end, StringComparison.Ordinal)) word = word.Substring(0, word.Length - end.Length);
+        if (word.Length > 2 && word.StartsWith("On", StringComparison.Ordinal) && char.IsUpper(word[2])) word = word.Substring(2); // OnCart, an event handler
         var said = new StringBuilder();
         for (var i = 0; i < word.Length; i++)
         {
