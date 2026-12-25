@@ -359,6 +359,14 @@ if (args.Contains("setup"))
 // safe way (actions need an explicit --enable-actions); stdio is the one that
 // defaults dangerous, so it refuses instead of guessing.
 {
+    // A bare word first is a command somebody meant (`telekinesis read-window`), never a host argument, which has a
+    // prefix or an `=`. Starting a server that waits on stdin, with actions enabled, looks like a hang.
+    if (args.Length > 0 && args[0].Length > 0 && args[0].All(c => char.IsAsciiLetter(c) || c == '-') && args[0][0] != '-')
+    {
+        Console.Error.WriteLine($"Unknown command '{args[0]}'. Try: telekinesis --help");
+        return 2;
+    }
+
     // Scope: ONLY near-misses of the safety flag itself. Rejecting every unknown
     // --flag would also reject the Generic Host's own config arguments
     // (--environment, --Logging:LogLevel:Default …), which Host

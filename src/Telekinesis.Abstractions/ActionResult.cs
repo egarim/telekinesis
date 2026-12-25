@@ -11,6 +11,8 @@ public enum ActionPath
 
 public sealed record ActionResult(bool Success, ActionPath Path, string? Error = null)
 {
+    public const string NotVisible = "Element is not visible, so a user could not act on it either.";
+
     public static ActionResult Native() => new(true, ActionPath.NativeAction);
     public static ActionResult Injected() => new(true, ActionPath.InputInjection);
     public static ActionResult Failed(ActionPath path, string error) => new(false, path, error);
