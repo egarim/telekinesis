@@ -14,11 +14,12 @@ Start the app, go to each page, and keep the output. It is the "before".
 
 ```
 telekinesis check --app "<app>"            # one screen: names missing, cards that are not controls, names used twice
-dotnet build src/Telekinesis.Medium.Generators -c Release     # once, in the Telekinesis repository
-dotnet build App.csproj -t:Rebuild -p:CustomAfterMicrosoftCommonTargets=<telekinesis>/src/Telekinesis.Medium.Generators/build/AccessCheck.targets
+dotnet add App.csproj package Telekinesis.AccessCheck --prerelease      # once; adds nothing to the app itself
+dotnet build App.csproj -t:Rebuild
 ```
 
-The build gives file and line (ACCESS001-003) without changing the project. The two see different things: the build
+The build gives file and line (ACCESS001-003). Before the package is on NuGet, make it with
+`scripts/pack-access-check.sh` in the Telekinesis repository and add that folder as a package source. The two see different things: the build
 sees every page, also those you did not open; the running check sees what styles and toolkits produce, such as a back
 button. Use both.
 

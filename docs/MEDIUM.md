@@ -311,7 +311,7 @@ A `telekinesis medium inspect / check` CLI diagnostic (with a compatibility scor
 Most apps were never described. Three pieces work together, all without a model:
 
 - `telekinesis check --app X` reads a running window: controls without a name, cards only a pointer can press, names used twice.
-- `XamlAccessAnalyzer` (ACCESS001-003, in `Telekinesis.Medium.Generators`) gives the same as build warnings with file and line.
+- `XamlAccessAnalyzer` (ACCESS001-003, in `Telekinesis.Medium.Generators`) gives the same as build warnings with file and line. As a package for any WinUI or Uno project: `Telekinesis.AccessCheck` (`scripts/pack-access-check.sh`).
   `build/AccessCheck.targets` runs it on a WinUI or Uno project without changing the project.
 - `skills/usable-by-everyone` tells a coding agent how to repair what they find, and how to prove it.
 
