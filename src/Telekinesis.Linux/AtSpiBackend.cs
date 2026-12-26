@@ -11,7 +11,7 @@ namespace Telekinesis.Linux;
 /// Action/EditableText where available and will fall back to uinput injection
 /// (see InputInjector) — the injection path is the next milestone.
 /// </summary>
-public sealed class AtSpiBackend : IAccessibilityBackend, IApplicationProcessBackend
+public sealed class AtSpiBackend : IAccessibilityBackend, IApplicationProcessBackend, ITypedTextBackend
 {
     private const string RegistryService = "org.a11y.atspi.Registry";
     private const string RootPath = "/org/a11y/atspi/accessible/root";
@@ -346,10 +346,14 @@ public sealed class AtSpiBackend : IAccessibilityBackend, IApplicationProcessBac
         return fallback;
     }
 
-    private async Task<ElementRef?> FindFocusedInAsync(string windowService, string windowPath, CancellationToken ct)
+    private async Task<ElementRef?> FindFocusedInAsync(string windowService, string windowPath, CancellationToken ct) =>
+        (await FindAllFocusedInAsync(windowService, windowPath, ct)).LastOrDefault();
+
+    /// <summary>All of them, from the window down: a browser can report the page and its address bar together.</summary>
+    private async Task<List<ElementRef>> FindAllFocusedInAsync(string windowService, string windowPath, CancellationToken ct)
     {
         const int NodeCap = 5_000;
-        ElementRef? deepest = null;
+        var focused = new List<ElementRef>();
         var queue = new Queue<(string Service, string Path)>([(windowService, windowPath)]);
         for (var visited = 0; queue.Count > 0 && visited < NodeCap; visited++)
         {
@@ -357,12 +361,12 @@ public sealed class AtSpiBackend : IAccessibilityBackend, IApplicationProcessBac
             var (service, path) = queue.Dequeue();
             try
             {
-                if ((await GetStateAsync(service, path) & ElementState.Focused) != 0) deepest = EncodeRef(service, path);
+                if ((await GetStateAsync(service, path) & ElementState.Focused) != 0) focused.Add(EncodeRef(service, path));
                 foreach (var child in await GetChildrenAsync(service, path)) queue.Enqueue(child);
             }
             catch (DBusExceptionBase) { /* the element went away while we looked */ }
         }
-        return deepest;
+        return focused;
     }
 
     public async Task<AccessibilityEvent?> WaitForEventAsync(string kind, TimeSpan timeout, CancellationToken ct = default)
@@ -482,6 +486,79 @@ public sealed class AtSpiBackend : IAccessibilityBackend, IApplicationProcessBac
         inj.Chord([LinuxKeyMap.KEY_LEFTCTRL, LinuxKeyMap.KEY_A]);
         inj.TypeText(text);
         return ActionResult.Injected();
+    }
+
+    public async Task<ActionResult> TakeBackAsync(IReadOnlyList<string> typed, bool onlyLook = false, CancellationToken ct = default)
+    {
+        // Looked up fresh, and only in active windows: a window in the background also remembers a focused field, and
+        // some window managers report a focus of their own. More than one window can claim to be active (Uno's keep saying
+        // it), so the search goes on until the letters are found.
+        ActionResult? other = null;
+        foreach (var app in await ListApplicationsAsync(ct))
+        {
+            try
+            {
+                foreach (var (service, window) in await GetChildrenAsync(app.Id, RootPath))
+                {
+                    if ((await GetStateAsync(service, window) & ElementState.Active) == 0) continue;
+                    foreach (var focused in Enumerable.Reverse(await FindAllFocusedInAsync(service, window, ct)))
+                    {
+                        if (await TakeBackAsync(service, DecodeRef(focused).Path, typed, onlyLook) is not { } answer) continue;
+                        if (answer.Success) return answer;
+                        other ??= answer;
+                    }
+                }
+            }
+            catch (DBusExceptionBase) { /* it closed meanwhile */ }
+        }
+        return other ?? ActionResult.Failed(ActionPath.NativeAction, "No text field has the keyboard focus.");
+    }
+
+    /// <summary>Null when the element is not a text field.</summary>
+    private async Task<ActionResult?> TakeBackAsync(string service, string path, IReadOnlyList<string> typed, bool onlyLook)
+    {
+        int caret;
+        try
+        {
+            caret = await Bus.CallMethodAsync(CaretCall(), static (Message m, object? _) => m.GetBodyReader().ReadVariantValue().GetInt32(), null);
+        }
+        catch (DBusExceptionBase) { return null; }
+        foreach (var text in typed)
+        {
+            var length = text.EnumerateRunes().Count(); // AT-SPI counts characters, not UTF-16 units
+            if (length == 0 || caret < length) continue;
+            var there = await Bus.CallMethodAsync(RangeCall("org.a11y.atspi.Text", "GetText", caret - length, caret),
+                static (Message m, object? _) => m.GetBodyReader().ReadString(), null);
+            if (!string.Equals(there, text, StringComparison.OrdinalIgnoreCase)) continue; // Caps Lock
+            if (onlyLook) return ActionResult.Native();
+            try
+            {
+                if (await Bus.CallMethodAsync(RangeCall("org.a11y.atspi.EditableText", "DeleteText", caret - length, caret),
+                        static (Message m, object? _) => m.GetBodyReader().ReadBool(), null)) return ActionResult.Native();
+            }
+            catch (DBusExceptionBase) { /* it can be read but not edited */ }
+            return ActionResult.Failed(ActionPath.NativeAction, "The field did not let the text be deleted.");
+        }
+        return ActionResult.Failed(ActionPath.NativeAction, "The text before the cursor is something else. Nothing was deleted.");
+
+        MessageBuffer CaretCall()
+        {
+            using var writer = Bus.GetMessageWriter();
+            writer.WriteMethodCallHeader(destination: service, path: path,
+                @interface: "org.freedesktop.DBus.Properties", member: "Get", signature: "ss");
+            writer.WriteString("org.a11y.atspi.Text");
+            writer.WriteString("CaretOffset");
+            return writer.CreateMessage();
+        }
+
+        MessageBuffer RangeCall(string @interface, string member, int from, int to)
+        {
+            using var writer = Bus.GetMessageWriter();
+            writer.WriteMethodCallHeader(destination: service, path: path, @interface: @interface, member: member, signature: "ii");
+            writer.WriteInt32(from);
+            writer.WriteInt32(to);
+            return writer.CreateMessage();
+        }
     }
 
     public async Task<ActionResult> SetValueAsync(ElementRef element, double value, CancellationToken ct = default)
