@@ -97,6 +97,18 @@ was created over a month ago`). The recheck job itself succeeds and logs `All co
 signed the CLA`, yet the stale red check on the PR survives it; only a new commit on that PR
 branch clears it.
 
+### For maintainers: the Actions policy that lets the check start
+
+GitHub blocks the `pull_request_target` event on public repositories by default, and `cla.yml`
+needs it. While it is blocked the run ends as `startup_failure` and the PR shows **no `cla` check
+at all**, neither green nor red: that happened on PRs opened on 2026-12-25 and 2026-12-26. A
+missing `cla` is not a pass. Do not merge an outside contribution without one.
+
+The repository policy *Allow the CLA check on pull requests* (*Settings → Actions → Policies*)
+allows `pull_request_target` and `issue_comment` for `.github/workflows/cla.yml` only. Do not
+delete it while the workflow uses that event. The event gives the workflow a write token even for
+a stranger's PR, so `cla.yml` must never check out or run code from the pull request.
+
 ## Development
 
 - .NET 10 SDK. `dotnet build` at the repo root builds everything; the CLI multi-targets
