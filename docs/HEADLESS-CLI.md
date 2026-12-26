@@ -32,6 +32,7 @@ telekinesis set-text "<query>" "<text>" [--app X]
 telekinesis click-at <x> <y>
 telekinesis type "<text>"                 # into the focused element
 telekinesis press "<keys>"                # e.g. "ctrl+s", "enter"
+telekinesis take-back "<typed>" ["<or this>"…] [--check]   # delete these letters before the cursor, only if they are there
 ```
 
 On Linux `--app` takes the application's name or a window's title as well as its id. An element whose app marks it
