@@ -24,7 +24,7 @@ internal static class Usage
     /// the one deliberate extra — it is not a real flag at all, just an ignored token
     /// older examples still pass (docs/CLI.md).</summary>
     internal static readonly string[] ValuelessFlags =
-        ["--enable-actions", "--confirmed", "--json", "--strict", "--read-only", "--dry-run", "--overlay", "--parse", "--recall", "--show", "--sse"];
+        ["--enable-actions", "--confirmed", "--check", "--json", "--strict", "--read-only", "--dry-run", "--overlay", "--parse", "--recall", "--show", "--sse"];
 
     /// <summary>Verbs whose first operand is free-form human text, where a bare
     /// `help` is far more likely to be the operand than a request for help:
@@ -102,7 +102,7 @@ internal static class Usage
           apps tree find read focused snapshot window   perception, always available
           check [--app X] [--strict] [--json]    what a screen reader, a voice or an agent cannot name
           launch click click-at invoke           actions, need --enable-actions
-          set-text type press
+          set-text type press take-back
 
         SUBCOMMANDS                              (docs/CLI.md)
           serve [--port N] [--enable-actions]    MCP over HTTP, 127.0.0.1 only
