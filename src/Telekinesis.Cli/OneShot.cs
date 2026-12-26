@@ -12,6 +12,7 @@ namespace Telekinesis.Cli;
 ///               focused | snapshot [--app X] | window [--app X]
 ///   actions   : click "&lt;query&gt;" | click-at X Y | invoke "&lt;query&gt;" [--action expand]
 ///               set-text "&lt;query&gt;" "&lt;text&gt;" | type "&lt;text&gt;" | press "&lt;keys&gt;"
+///               take-back "&lt;typed&gt;" ["&lt;or this&gt;"…]
 ///               launch &lt;exe&gt; [args…]          (all gated behind --enable-actions)
 ///
 /// Element refs cannot survive across processes, so targets are queries re-resolved
@@ -20,7 +21,7 @@ namespace Telekinesis.Cli;
 internal static class OneShot
 {
     private static readonly string[] Perception = ["apps", "tree", "find", "read", "focused", "snapshot", "window", "check"];
-    private static readonly string[] Actions = ["click", "click-at", "invoke", "set-text", "type", "press", "launch"];
+    private static readonly string[] Actions = ["click", "click-at", "invoke", "set-text", "type", "press", "take-back", "launch"];
 
     /// <summary>Every one-shot verb, so the help text can be checked against the
     /// real list instead of a hand-maintained copy of it.</summary>
@@ -97,6 +98,10 @@ internal static class OneShot
                 "click-at" => await ClickAtAsync(backend, operands),
                 "type" => PrintAction("type", "(focused)",
                     await backend.TypeTextAsync(Operand(operands, 0, "type \"<text>\""))),
+                "take-back" => PrintAction("take-back", "(focused)", operands.Count == 0
+                    ? throw new UsageException("take-back \"<typed>\" [\"<or this>\"…] [--check]")
+                    : backend is ITypedTextBackend typed ? await typed.TakeBackAsync(operands, onlyLook: args.Contains("--check"))
+                    : ActionResult.Failed(ActionPath.NativeAction, $"{backend.Name} cannot take typed text back yet.")),
                 "press" => PrintAction("press", Operand(operands, 0, "press \"<keys>\""),
                     await backend.PressKeysAsync(Operand(operands, 0, "press \"<keys>\""))),
                 _ => 2,

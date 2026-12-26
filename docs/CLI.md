@@ -37,7 +37,7 @@ For version: `--version`, `-v` (first argument only).
 Order matters, and it is not a conventional parser:
 
 1. A **one-shot verb** as the *first* argument wins
-   (`apps tree find read focused snapshot window click click-at invoke set-text type press launch`).
+   (`apps tree find read focused snapshot window click click-at invoke set-text type press take-back launch`).
    Matching the first argument only means an operand that happens to read
    `probe` is never hijacked.
 2. Then `probe` and `repl` are matched **anywhere in the argument list**
@@ -107,11 +107,12 @@ The default. Speaks MCP over stdin/stdout; nothing listens on the network. With
 
 ```
 telekinesis apps | tree | find | read | focused | snapshot | window   # perception
-telekinesis launch | click | click-at | invoke | set-text | type | press
+telekinesis launch | click | click-at | invoke | set-text | type | press | take-back
 ```
 
 Every action verb needs `--enable-actions`. Operands are positional, in order —
-`set-text "<query>" "<text>"` is two.
+`set-text "<query>" "<text>"` is two. `take-back "<typed>" ["<or this>"…]` deletes the letters right before the
+cursor of the focused field, only when they are exactly one of these; otherwise it touches nothing. With `--check` it only says whether they are there (Linux only so far).
 
 | Flag | Applies to | Default | Effect |
 |---|---|---|---|
