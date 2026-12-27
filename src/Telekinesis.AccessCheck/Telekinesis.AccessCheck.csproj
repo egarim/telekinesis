@@ -10,7 +10,7 @@
     <PackageId>Telekinesis.AccessCheck</PackageId>
     <Version>0.1.0-preview.1</Version>
     <Authors>Joche Ojeda</Authors>
-    <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/egarim/telekinesis</RepositoryUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>accessibility;uno-platform;winui;xaml;analyzer;screen-reader</PackageTags>
@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../Telekinesis.Medium.Generators/Telekinesis.Medium.Generators.csproj" ReferenceOutputAssembly="false" />
+    <None Include="LICENSE" Pack="true" PackagePath="/" />
     <None Include="README.md" Pack="true" PackagePath="/" />
     <None Include="build/Telekinesis.AccessCheck.targets" Pack="true" PackagePath="build/" />
     <None Include="../../skills/usable-by-everyone/SKILL.md" Pack="true" PackagePath="skill/" />
