@@ -6,7 +6,7 @@ open front), samples, and docs.
 
 ## The CLA (required)
 
-Telekinesis is dual-licensed (AGPL-3.0 + commercial, see [COMMERCIAL.md](COMMERCIAL.md)).
+Telekinesis is dual-licensed (noncommercial + commercial, see [COMMERCIAL.md](COMMERCIAL.md)).
 That model only works if the project can relicense every contribution, so **all
 contributors must sign the [Contributor License Agreement](CLA.md)** — it's a license,
 not a copyright transfer; you keep ownership of your work.

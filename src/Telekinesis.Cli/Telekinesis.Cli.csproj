@@ -20,8 +20,9 @@
     <Description>Telekinesis — an MCP server that lets AI agents see and control the desktop through platform accessibility APIs (AT-SPI, UIA, AXAPI). Move things without touching them.</Description>
     <PackageTags>mcp;accessibility;automation;at-spi;uia;agent;desktop</PackageTags>
     <RepositoryUrl>https://github.com/egarim/telekinesis</RepositoryUrl>
-    <!-- Dual-licensed: AGPL-3.0 (this package) or commercial — see COMMERCIAL.md. -->
-    <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
+    <!-- Noncommercial (LICENSE) or commercial (COMMERCIAL.md). nuget.org takes only OSI and FSF licences as an expression. -->
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <Copyright>Copyright (C) 2026 Jose Ojeda</Copyright>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Version>0.10.0</Version>
   </PropertyGroup>
@@ -64,6 +65,8 @@
          dotnet publish -c Release -f net10.0-windows src/Telekinesis.Cli
          dotnet pack src/Telekinesis.Cli -c Release -p:TargetFrameworks=net10.0 -p:PackWinPayload=true -o artifacts -->
   <ItemGroup>
+    <None Include="..\..\LICENSE" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="..\..\COMMERCIAL.md" Pack="true" PackagePath="\" Visible="false" />
     <None Include="..\..\README.md" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
 

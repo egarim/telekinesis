@@ -29,3 +29,5 @@ package teaches a coding agent how.
 
 It suggests, it never changes your files: these are words that people will hear. It adds nothing to the app. No warnings
 means that every control the check knows has a name. Whether they are good names is for a person to say.
+
+**Licence:** MIT, also for commercial use. Copyright (c) 2026 Jose Ojeda.

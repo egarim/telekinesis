@@ -11,7 +11,7 @@ contributions submitted to the Project:
    derivative works of, publicly display, publicly perform, sublicense, and distribute
    your contributions and such derivative works, **under any license, including
    proprietary and commercial licenses**. This is what allows the Project to remain
-   dual-licensed (AGPL-3.0 + commercial).
+   dual-licensed (noncommercial + commercial).
 
 2. **Grant of patent license.** You grant the Owner and recipients of software
    distributed by the Project a perpetual, worldwide, non-exclusive, royalty-free,
