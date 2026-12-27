@@ -176,10 +176,15 @@ Accessibility permission).
 
 ## License
 
-**Dual-licensed.** Use it under [AGPL-3.0](LICENSE) for free — including commercially —
-as long as you share source per the AGPL. Embedding it in a proprietary product or
-closed service instead? Get a [commercial license](COMMERCIAL.md):
-joche.ojeda@bitframeworks.com. (0.1.0 remains MIT; 0.2.0 remains FSL-1.1-MIT.)
+The code is public, but this is not an open source licence:
+
+- **Free** for personal use, research, schools, charities, public health and government: [LICENSE](https://github.com/egarim/telekinesis/blob/main/LICENSE).
+- **Companies** need a [commercial license](https://github.com/egarim/telekinesis/blob/main/COMMERCIAL.md): joche.ojeda@bitframeworks.com.
+- **No AI training** on this code, for anybody. Using Telekinesis *with* your AI agent is what it is for.
+- **[Telekinesis.AccessCheck](https://github.com/egarim/telekinesis/blob/main/src/Telekinesis.AccessCheck)**, the build warnings for developers, is
+  [MIT](https://github.com/egarim/telekinesis/blob/main/src/Telekinesis.AccessCheck/LICENSE): use it anywhere.
+
+This applies from 0.10.0. Older versions keep the license they came with (AGPL-3.0 for 0.3.0 to 0.9.0).
 
 ## Security
 
