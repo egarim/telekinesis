@@ -303,6 +303,7 @@ changes nothing.
 
 | Variable | Read by | Effect |
 |---|---|---|
+| `TELEKINESIS_ANDROID` | backend choice | `1` drives the only attached Android device through adb in place of this desktop; a serial picks one of several ([RUNNING-ON-ANDROID.md](RUNNING-ON-ANDROID.md)) |
 | `TELEKINESIS_CDP` | CDP tier | `1` or `true` enables the browser DevTools tier ([BROWSERS.md](BROWSERS.md)) |
 | `TELEKINESIS_CDP_PORT` | CDP tier | debugging port to attach to (default `9222`) |
 | `TELEKINESIS_CONPTY` | console tier | `1` force-enables the experimental Windows ConPTY path ([CONSOLE.md](CONSOLE.md)) |

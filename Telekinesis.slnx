@@ -8,6 +8,7 @@
     <Project Path="src/Telekinesis.Abstractions/Telekinesis.Abstractions.csproj" />
     <Project Path="src/Telekinesis.Cli/Telekinesis.Cli.csproj" />
     <Project Path="src/Telekinesis.Cli.Tests/Telekinesis.Cli.Tests.csproj" />
+    <Project Path="src/Telekinesis.Android/Telekinesis.Android.csproj" />
     <Project Path="src/Telekinesis.Linux/Telekinesis.Linux.csproj" />
     <Project Path="src/Telekinesis.MacOS/Telekinesis.MacOS.csproj" />
     <Project Path="src/Telekinesis.Pilot/Telekinesis.Pilot.csproj" />
