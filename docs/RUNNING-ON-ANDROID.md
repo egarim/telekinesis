@@ -22,7 +22,11 @@ On 2026-12-28, an Android 14 emulator (arm64) with an Uno Platform app (Skia), f
 `doctor`, `apps`, `snapshot`, `find`, `read`, `check` (17 of 17 controls named), `click` by name, `click-at`,
 `set-text` (the text arrived in the field), `press back`, `assert`.
 
-Not run yet: a real phone, `tree` at depth, `invoke`, `type`, a long press (`click --button right`), the MCP server.
+The same day, a Pixel 7 (Android 17) attached to another Mac, reached by forwarding that Mac's adb server
+(`ssh -L 15037:127.0.0.1:5037 other-mac`, then `ANDROID_ADB_SERVER_PORT=15037`): `snapshot`, `click` by name, `press back`,
+`assert`, `check`.
+
+Not run yet: `tree` at depth, `invoke`, `type`, a long press (`click --button right`), the MCP server.
 
 ## Limits
 

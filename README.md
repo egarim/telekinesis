@@ -122,7 +122,7 @@ registered at all. Every subcommand, flag and environment variable is in
 | Linux | AT-SPI over D-Bus (Tmds.DBus.Protocol) — list, tree, find, states, bounds, text | AT-SPI Action/EditableText/Value → uinput fallback | perception + actions **validated live** on Ubuntu 26.04 / XFCE ([notes](docs/RUNNING-ON-LINUX.md)); focus/events next |
 | Windows | UI Automation (managed UIA client) — list, tree, find, states, bounds, text | UIA Invoke/Value/Toggle/RangeValue → SendInput fallback | perception + actions + events **validated live** ([notes](docs/RUNNING-ON-WINDOWS.md)) |
 | macOS | AXAPI (`AXUIElement`) — list, tree, find, states, bounds, text | AXPress / AXSetAttributeValue → CGEvent fallback | implemented and wired in; awaiting live validation ([notes](docs/RUNNING-ON-MACOS.md)) |
-| Android (from any host) | `uiautomator dump` over adb: list (the app in front), tree, find, states, bounds, text | `adb shell input` (always injection): tap, long press, text, keys | opt-in with `TELEKINESIS_ANDROID`; perception + actions **validated live** on an Android 14 emulator ([notes](docs/RUNNING-ON-ANDROID.md)); a real phone next |
+| Android (from any host) | `uiautomator dump` over adb: list (the app in front), tree, find, states, bounds, text | `adb shell input` (always injection): tap, long press, text, keys | opt-in with `TELEKINESIS_ANDROID`; perception + actions **validated live** on an Android 14 emulator and a Pixel 7 ([notes](docs/RUNNING-ON-ANDROID.md)) |
 
 > Linux native actions (AT-SPI `Action`/`EditableText`) are validated against real
 > apps and need no `/dev/uinput`; the uinput **injection fallback** is what still
