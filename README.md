@@ -123,6 +123,7 @@ registered at all. Every subcommand, flag and environment variable is in
 | Windows | UI Automation (managed UIA client) — list, tree, find, states, bounds, text | UIA Invoke/Value/Toggle/RangeValue → SendInput fallback | perception + actions + events **validated live** ([notes](docs/RUNNING-ON-WINDOWS.md)) |
 | macOS | AXAPI (`AXUIElement`) — list, tree, find, states, bounds, text | AXPress / AXSetAttributeValue → CGEvent fallback | implemented and wired in; awaiting live validation ([notes](docs/RUNNING-ON-MACOS.md)) |
 | Android (from any host) | `uiautomator dump` over adb: list (the app in front), tree, find, states, bounds, text | `adb shell input` (always injection): tap, long press, text, keys | opt-in with `TELEKINESIS_ANDROID`; perception + actions **validated live** on an Android 14 emulator and a Pixel 7 ([notes](docs/RUNNING-ON-ANDROID.md)) |
+| An app that describes itself (any target) | the app's own list over a local port: tree, find, states, bounds, text, open popups | the app presses and sets text itself (always native) | opt-in with `TELEKINESIS_BRIDGE=<port>`; for kits that draw their own pixels, such as Uno on iOS ([docs/APP-BRIDGE.md](docs/APP-BRIDGE.md)) |
 
 > Linux native actions (AT-SPI `Action`/`EditableText`) are validated against real
 > apps and need no `/dev/uinput`; the uinput **injection fallback** is what still
