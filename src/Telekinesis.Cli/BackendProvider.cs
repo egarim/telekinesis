@@ -46,6 +46,12 @@ public sealed class BackendProvider : IAsyncDisposable
 
     public static IAccessibilityBackend CreateForCurrentOs()
     {
+        // An app that describes itself on a local port: opt-in, and before the rest since it names one app exactly.
+        if (Environment.GetEnvironmentVariable("TELEKINESIS_BRIDGE") is { Length: > 0 } bridge)
+            return new Telekinesis.Bridge.AppBridgeBackend(bridge.Contains("://") ? bridge : $"http://127.0.0.1:{bridge}");
+        // An Android device or emulator through adb, from any host: opt-in, since the host's own desktop is the default.
+        if (Environment.GetEnvironmentVariable("TELEKINESIS_ANDROID") is { Length: > 0 } android && android != "0")
+            return new Telekinesis.Android.AdbBackend(android == "1" ? null : android);
         if (OperatingSystem.IsLinux())
             return new AtSpiBackend();
         if (OperatingSystem.IsWindows())

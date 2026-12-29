@@ -45,6 +45,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Telekinesis.Abstractions\Telekinesis.Abstractions.csproj" />
     <ProjectReference Include="..\Telekinesis.Linux\Telekinesis.Linux.csproj" />
+    <ProjectReference Include="..\Telekinesis.Android\Telekinesis.Android.csproj" />
+    <ProjectReference Include="..\Telekinesis.Bridge\Telekinesis.Bridge.csproj" />
     <ProjectReference Include="..\Telekinesis.MacOS\Telekinesis.MacOS.csproj" />
     <ProjectReference Include="..\Telekinesis.Medium\Telekinesis.Medium.csproj" />
     <ProjectReference Include="..\Telekinesis.Vision\Telekinesis.Vision.csproj" />

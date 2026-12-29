@@ -8,7 +8,7 @@ namespace Telekinesis.Cli;
 /// `telekinesis run <scenario.json>` — executes a demos/*.json scenario with
 /// caption output for filming. Steps carry: say (caption), tool + args, optional
 /// pre (setup sub-steps), bind (store result — first element for find_elements),
-/// assert ("a.Path == b.Path", !=, or contains), expect (informational note).
+/// assert ("a.Path == b.Path", !=, or contains), within (ms to keep trying), expect (informational note).
 /// {{binding.path}} placeholders in args resolve against earlier bind results.
 /// Stops on first failure with a nonzero exit; native actions are the primary
 /// path and injection the fallback, exactly like the tools themselves.
@@ -70,27 +70,51 @@ internal static class ScenarioRunner
             index++;
             var step = stepNode!.AsObject();
             if (step["say"] is { } say) Console.WriteLine($"▶ {say}");
-            try
+            if (await RunStepAsync(step, s => ExecuteAsync(s, bindings, provider, memoryService, backend, quiet: s != step), bindings) is { } failed)
             {
-                foreach (var pre in step["pre"]?.AsArray() ?? [])
-                    await ExecuteAsync(pre!.AsObject(), bindings, provider, memoryService, backend, quiet: true);
-                if (step["tool"] is not null)
-                    await ExecuteAsync(step, bindings, provider, memoryService, backend, quiet: false);
-                if (step["assert"] is { } assertion && !EvaluateAssert((string)assertion!, bindings, out var detail))
-                {
-                    Console.Error.WriteLine($"  ✗ assert failed: {assertion}   ({detail})");
-                    return 1;
-                }
-                if (step["assert"] is { } a2) Console.WriteLine($"  ✓ assert: {a2}");
-            }
-            catch (Exception ex)
-            {
-                Console.Error.WriteLine($"  ✗ step {index} failed: {ex.Message}");
+                Console.Error.WriteLine($"  ✗ step {index} failed: {failed}");
                 return 1;
             }
+            if (step["assert"] is { } assertion) Console.WriteLine($"  ✓ assert: {assertion}");
         }
         Console.WriteLine($"\n✓ {scenario["name"]}: all {index} step(s) passed.");
         return 0;
+    }
+
+    /// <summary>
+    /// One step; null when it passed, else why not. With "within" (ms) a failing step is tried again until the time is up:
+    /// an app that redraws can drop an element between finding it and using it. Once an action may have happened the step
+    /// is never tried again, so nothing is pressed or typed twice.
+    /// </summary>
+    internal static async Task<string?> RunStepAsync(JsonObject step, Func<JsonObject, Task> execute, Dictionary<string, JsonNode?> bindings)
+    {
+        var until = Environment.TickCount64 + ((int?)step["within"] ?? 0);
+        while (true)
+        {
+            var acted = false;
+            string? failed = null;
+            try
+            {
+                foreach (var part in (step["pre"]?.AsArray() ?? []).Select(p => p!.AsObject()).Append(step))
+                {
+                    if (part["tool"] is null) continue;
+                    // An action that failed may still have happened (a press that timed out lands later): only an element
+                    // that was gone before it is proof that nothing did.
+                    var before = acted;
+                    acted |= IsActionTool((string?)part["tool"]);
+                    try { await execute(part); }
+                    catch (StaleElementException) { acted = before; throw; }
+                }
+                if (step["assert"] is { } assertion && !EvaluateAssert((string)assertion!, bindings, out var detail))
+                    failed = $"assert {assertion}   ({detail})";
+            }
+            catch (Exception ex)
+            {
+                failed = ex.Message;
+            }
+            if (failed is null || acted || Environment.TickCount64 >= until) return failed;
+            await Task.Delay(100);
+        }
     }
 
     private static IEnumerable<JsonNode?> Flatten(JsonNode? step)
