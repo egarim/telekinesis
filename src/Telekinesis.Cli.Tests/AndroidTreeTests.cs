@@ -58,4 +58,21 @@ public class AndroidTreeTests
         Assert.Throws<StaleElementException>(() => AndroidTree.At(Dump, new ElementRef("1", "com.example.app"), 0));
         Assert.Throws<InvalidOperationException>(() => AndroidTree.Root(Dump, "com.missing", 1));
     }
+
+    [Fact]
+    public void An_empty_box_does_not_hold_its_hint()
+    {
+        AccessibleElement Box(string text) => AndroidTree.At(XElement.Parse($"""<hierarchy><node package="a" class="android.widget.EditText" text="{text}" hint="Search" bounds="[0,0][9,9]" /></hierarchy>"""), new ElementRef("0", "a"), 0);
+        Assert.Equal(((string?)null, "Search"), (Box("Search").Text, Box("Search").Name));
+        Assert.Equal("Ana", Box("Ana").Text);
+    }
+
+    [Theory]
+    [InlineData("13%", "'13%'")]
+    [InlineData("5% off", "'5%%soff'")]
+    [InlineData("it's $5", "'it'\\''s%s$5'")]
+    [InlineData("100%sure", null)] // `input` would type "100 ure"
+    [InlineData("año", null)]
+    public void Text_is_handed_over_so_that_it_arrives_as_it_is_or_not_at_all(string text, string? argument) =>
+        Assert.Equal(argument, AdbBackend.TextArgument(text));
 }

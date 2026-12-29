@@ -83,8 +83,8 @@ internal static class ScenarioRunner
 
     /// <summary>
     /// One step; null when it passed, else why not. With "within" (ms) a failing step is tried again until the time is up:
-    /// an app that redraws can drop an element between finding it and using it. Once an action has succeeded the step is
-    /// never tried again, so nothing is pressed or typed twice.
+    /// an app that redraws can drop an element between finding it and using it. Once an action may have happened the step
+    /// is never tried again, so nothing is pressed or typed twice.
     /// </summary>
     internal static async Task<string?> RunStepAsync(JsonObject step, Func<JsonObject, Task> execute, Dictionary<string, JsonNode?> bindings)
     {
@@ -98,8 +98,12 @@ internal static class ScenarioRunner
                 foreach (var part in (step["pre"]?.AsArray() ?? []).Select(p => p!.AsObject()).Append(step))
                 {
                     if (part["tool"] is null) continue;
-                    await execute(part);
+                    // An action that failed may still have happened (a press that timed out lands later): only an element
+                    // that was gone before it is proof that nothing did.
+                    var before = acted;
                     acted |= IsActionTool((string?)part["tool"]);
+                    try { await execute(part); }
+                    catch (StaleElementException) { acted = before; throw; }
                 }
                 if (step["assert"] is { } assertion && !EvaluateAssert((string)assertion!, bindings, out var detail))
                     failed = $"assert {assertion}   ({detail})";

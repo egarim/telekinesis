@@ -107,7 +107,8 @@ public sealed class AdbBackend(string? serial = null) : IAccessibilityBackend, I
     private async Task<ActionResult> Input(CancellationToken ct, params string[] arguments)
     {
         var (code, _, error) = await Adb(ct, ["shell", "input", .. arguments]);
-        return code == 0 ? ActionResult.Injected() : ActionResult.Failed(ActionPath.InputInjection, error.Trim());
+        // `input` ends with 0 even for a command it does not know, and says so only in words.
+        return code == 0 && error.Trim().Length == 0 ? ActionResult.Injected() : ActionResult.Failed(ActionPath.InputInjection, error.Trim());
     }
 
     public Task<ActionResult> InvokeAsync(ElementRef element, string? action = null, CancellationToken ct = default) => ClickAsync(element, PointerButton.Left, ct);
@@ -128,18 +129,39 @@ public sealed class AdbBackend(string? serial = null) : IAccessibilityBackend, I
     {
         var tapped = await ClickAsync(element, PointerButton.Left, ct);
         if (!tapped.Success) return tapped;
-        await Input(ct, "keycombination", "113", "29"); // ctrl+A (Android 13 and later); what is typed next replaces it
-        return await TypeTextAsync(text, ct);
+        var typed = await Input(ct, "keycombination", "113", "29"); // ctrl+A (Android 13 and later); what is typed next replaces it
+        if (typed.Success) typed = text.Length == 0 ? await Input(ct, "keyevent", Keys["backspace"]) : await TypeTextAsync(text, ct);
+        if (!typed.Success) return typed;
+
+        // Some toolkits ignore ctrl+A, and the text is then added to what was there: read it back before calling it done.
+        try
+        {
+            await Task.Delay(300, ct);
+            var now = await ReadElementAsync(element, ct);
+            var said = now.Text ?? "";
+            return now.States.HasFlag(ElementState.Protected) ? said.Length == text.Length ? typed : Wrong("a different number of characters")
+                : said == text ? typed : Wrong($"'{said}'");
+        }
+        catch (Exception unread) when (unread is InvalidOperationException or StaleElementException or System.Xml.XmlException)
+        {
+            return ActionResult.Failed(ActionPath.InputInjection, "The text was typed, but the box could not be read back, so what it holds now is not known: " + unread.Message);
+        }
+
+        static ActionResult Wrong(string holds) => ActionResult.Failed(ActionPath.InputInjection, $"The text was typed, but the box now holds {holds}: what was there was not replaced, or the app changed it.");
     }
 
     public Task<ActionResult> SetValueAsync(ElementRef element, double value, CancellationToken ct = default) =>
         Task.FromResult(ActionResult.Failed(ActionPath.NativeAction, "A value cannot be set through adb; drag the control or type into it."));
 
     public Task<ActionResult> TypeTextAsync(string text, CancellationToken ct = default) =>
-        text.Any(c => c > 126 || c < 32)
-            ? Task.FromResult(ActionResult.Failed(ActionPath.InputInjection, "`adb shell input text` types ASCII only."))
-            // The device's shell reads the argument again: quote it whole, and a space is %s to `input`.
-            : Input(ct, "text", "'" + text.Replace("'", "'\\''").Replace("%", "\\%").Replace(" ", "%s") + "'");
+        text.Length == 0 ? Task.FromResult(ActionResult.Injected())
+            : TextArgument(text) is { } argument ? Input(ct, "text", argument)
+            : Task.FromResult(ActionResult.Failed(ActionPath.InputInjection, "`adb shell input text` types ASCII only, and cannot type a % followed by an s."));
+
+    /// <summary>What to hand to `adb shell input text`; null for a text it cannot type as it is.</summary>
+    // The device's shell reads it again, so it is quoted whole. To `input` a %s is a space, and every other % is itself.
+    internal static string? TextArgument(string text) =>
+        text.Any(c => c > 126 || c < 32) || text.Contains("%s") ? null : "'" + text.Replace("'", "'\\''").Replace(" ", "%s") + "'";
 
     private static readonly Dictionary<string, string> Keys = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -191,7 +213,8 @@ internal static partial class AndroidTree
             Role = Role(type, node),
             NativeRole = type,
             Name = Said("content-desc") ?? Said("text"), // what TalkBack says: the description, else the text
-            Text = Said("text"),
+            // An empty box reports its hint as its text. ponytail: a person who typed exactly the hint reads as empty too.
+            Text = Said("text") is { } text && text != Said("hint") ? text : null,
             AutomationId = Said("resource-id"),
             States = ElementState.Visible
                 | (Is("enabled") ? ElementState.Enabled : 0) | (Is("focusable") ? ElementState.Focusable : 0) | (Is("focused") ? ElementState.Focused : 0)

@@ -8,7 +8,7 @@ namespace Telekinesis.Bridge;
 /// <c>POST /text?id=</c> on a local port (see docs/APP-BRIDGE.md). For UI kits that draw their own pixels and tell the
 /// platform's accessibility little or nothing (Uno on iOS), and for a machine whose screen is locked.
 /// </summary>
-// One app, a flat list under one window; ids are places in the list, so they go stale when the screen changes.
+// One app, a flat list under one window; an id is good only while its element is on screen.
 // No events, keys or pointer: the app's bridge has none.
 public sealed class AppBridgeBackend(string address) : IAccessibilityBackend
 {

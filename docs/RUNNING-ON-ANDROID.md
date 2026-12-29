@@ -41,7 +41,9 @@ They are uiautomator's, and the backend says so in its errors instead of guessin
   `click-at` but not found by name.
 - **An element's id is its place in the listing** ("0.2.1"), so it goes stale when the screen changes: query again.
 - **No events**: `WaitForEventAsync` waits the time out and reports none. Use `assert`, which re-reads.
-- **`type` and `set-text` take ASCII only** (`adb shell input text`). `set-text` selects all with ctrl+A, which needs
-  Android 13 or later.
+- **`type` and `set-text` take ASCII only** (`adb shell input text`), and not a `%` followed by an `s`.
+- **`set-text` can fail after typing.** It selects all with ctrl+A, which needs Android 13 or later and which some toolkits
+  ignore (seen with Uno 6), so the text is added to what was there. It reads the box back and fails when the box holds
+  something else or cannot be read: look at the box before going on.
 - **A value cannot be set** on a slider; no screen capture through this backend yet.
 - iOS is not covered: it needs Apple's own test tooling.
