@@ -43,6 +43,7 @@ and in the final `all N step(s) passed` line.
 | `pre` | array of setup sub-steps run first, quietly — normally the `find_elements` that locates the target |
 | `bind` | store this step's result under a name for later steps |
 | `assert` | a condition evaluated after the step; failing it fails the run |
+| `within` | milliseconds to keep trying a step that fails, its `pre` included, for an app that redraws while you look; a step whose action has succeeded is never tried again |
 | `expect` | informational note; not evaluated |
 
 A step may have no `tool` at all — a `pre` + `assert` step is valid.
