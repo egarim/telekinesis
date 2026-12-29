@@ -28,9 +28,24 @@ given to the app). It is a way in for anything on the machine: never on in a bui
 - iOS simulator: it shares the Mac's localhost. Start the app with `SIMCTL_CHILD_TELEKINESIS_BRIDGE=17778 xcrun simctl launch <device> <bundle id>`.
 - Android: forward the port, `adb forward tcp:17777 tcp:17777`. (For Android there is also [the adb backend](RUNNING-ON-ANDROID.md), which needs nothing from the app.)
 
+- iPhone or iPad on a cable: start the app with `xcrun devicectl device process launch --device <udid> -e '{"TELEKINESIS_BRIDGE":"17779"}' <bundle id>`
+  and carry the port over USB with a usbmuxd port forwarder.
+
+## What is proven working
+
+With one Uno Platform app, 2026-12-28 and 29. The same scenario file ran on each device:
+
+| Where | Result |
+|---|---|
+| Mac desktop | the scenario passes; `click`, `check` |
+| Pixel 7 (`adb forward`) | the scenario passes, 5 of 5 |
+| iPhone XR (over USB) | 10 of 13; in the other 3 the app stopped answering |
+| Windows, Linux desktop | not run through the bridge |
+
 ## Limits
 
-- An id is the element's place in the list: ask again after anything changes.
+- An id is good only while its element is on screen: ask again after anything changes. An app should give each element an id that
+  no other element gets later; a place in the list lets a redraw make you press the wrong control.
 - No events (`wait-for` only waits), no keyboard, no pointer, no right click, no numeric values.
 - One flat list under one window: `--depth` changes nothing.
 - A debug build of an Uno app also lists Uno's own diagnostics button, which has no name; `check` reports it.
