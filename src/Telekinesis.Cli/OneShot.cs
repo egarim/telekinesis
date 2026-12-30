@@ -20,7 +20,7 @@ namespace Telekinesis.Cli;
 /// </summary>
 internal static class OneShot
 {
-    private static readonly string[] Perception = ["apps", "tree", "find", "read", "focused", "snapshot", "window", "check"];
+    private static readonly string[] Perception = ["apps", "tree", "find", "read", "focused", "snapshot", "window", "check", "events"];
     private static readonly string[] Actions = ["click", "click-at", "invoke", "set-text", "type", "press", "take-back", "launch"];
 
     /// <summary>Every one-shot verb, so the help text can be checked against the
@@ -41,7 +41,7 @@ internal static class OneShot
         // Positional operands. `launch` forwards everything (minus the gate flag)
         // verbatim so the launched program's own --flags survive; other verbs strip
         // known flags and their values. `--` always means "verbatim from here".
-        var flagsWithValue = new HashSet<string> { "--app", "--depth", "--action", "--button", "--scope" };
+        var flagsWithValue = new HashSet<string> { "--app", "--depth", "--action", "--button", "--scope", "--since", "--wait", "--quiet" };
         var operands = new List<string>();
         for (var i = 1; i < args.Length; i++)
         {
@@ -83,6 +83,7 @@ internal static class OneShot
             {
                 "apps" => Print(await backend.ListApplicationsAsync()),
                 "focused" => Print(await backend.GetFocusedAsync()),
+                "events" => await EventsAsync(provider, Opt("--since"), Opt("--wait"), Opt("--quiet")),
                 "tree" => await TreeAsync(provider, backend, app, Opt("--depth")),
                 "find" => await FindAsync(provider, Operand(operands, 0, "find \"<query>\""), app, Opt("--scope")),
                 "read" => await ReadAsync(provider, Operand(operands, 0, "read \"<query>\""), app),
@@ -117,6 +118,13 @@ internal static class OneShot
             Console.WriteLine(JsonSerializer.Serialize(new { ok = false, error = ex.Message }, PerceptionTools.Json));
             return 1;
         }
+    }
+
+    private static async Task<int> EventsAsync(BackendProvider provider, string? since, string? wait, string? quiet)
+    {
+        static int Ms(string? said) => said is null ? 0 : int.TryParse(said, out var ms) && ms >= 0 ? ms : throw new UsageException("events [--since <next>] [--wait <ms>] [--quiet <ms>]");
+        Console.WriteLine(await PerceptionTools.WhatHappened(provider, since, Ms(wait), Ms(quiet), default));
+        return 0;
     }
 
     private sealed class UsageException(string usage) : Exception(usage);

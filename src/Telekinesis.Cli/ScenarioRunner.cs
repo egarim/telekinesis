@@ -149,6 +149,7 @@ internal static class ScenarioRunner
             "read_element" => await PerceptionTools.ReadElement(provider, S("elementId")!, S("applicationId")!, default),
             "get_focused" => await PerceptionTools.GetFocused(provider, default),
             "wait_for" => await PerceptionTools.WaitFor(provider, S("kind") ?? "", I("timeoutMs", 2000), default),
+            "what_happened" => await PerceptionTools.WhatHappened(provider, S("since"), I("waitMs"), I("quietMs"), default),
             "highlight" => await PerceptionTools.Highlight(provider, S("elementId"), S("applicationId"), S("region"), S("label"), I("durationMs"), default),
             "assert_element" => await AssertTools.AssertElement(provider, S("role"), S("nameContains"), S("applicationId"), S("mustBe"), I("timeoutMs", 3000), default),
             "recall_targets" => await VisionTools.RecallTargets(provider, memoryService, S("applicationId")!, a.TryGetValue("show", out var sh) && sh is not null && (bool)sh.AsValue(), default),

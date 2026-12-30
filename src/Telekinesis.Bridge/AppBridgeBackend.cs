@@ -9,11 +9,15 @@ namespace Telekinesis.Bridge;
 /// platform's accessibility little or nothing (Uno on iOS), and for a machine whose screen is locked.
 /// </summary>
 // One app, a flat list under one window; an id is good only while its element is on screen.
-// No events, keys or pointer: the app's bridge has none.
-public sealed class AppBridgeBackend(string address) : IAccessibilityBackend
+// No keys or pointer: the app's bridge has none.
+public sealed class AppBridgeBackend(string address) : IAccessibilityBackend, IEventRecordBackend
 {
     private const string App = "app";
     private readonly HttpClient _http = new() { BaseAddress = new Uri(address.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(10) };
+
+    // Its own client: the app holds this answer back until something happened, for up to LongestWait.
+    private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(60);
+    private readonly HttpClient _patient = new() { BaseAddress = new Uri(address.TrimEnd('/') + "/"), Timeout = LongestWait + TimeSpan.FromSeconds(10) };
 
     public string Name => $"app bridge ({address})";
 
@@ -43,14 +47,16 @@ public sealed class AppBridgeBackend(string address) : IAccessibilityBackend
     {
         var role = Enum.TryParse<AccessibleRole>((string?)e["role"], out var known) ? known : AccessibleRole.Unknown;
         var enabled = (bool?)e["enabled"] != false;
+        var withheld = (string?)e["withheld"]; // the app holds text here that it does not tell
         return new()
         {
             Ref = new(((int)e["id"]!).ToString(), App),
             Role = role,
             NativeRole = (string?)e["role"] ?? "",
             Name = (string?)e["name"] is { Length: > 0 } name ? name : null,
-            Text = (string?)e["value"],
-            States = ElementState.Visible | (enabled ? ElementState.Enabled : 0) | (role == AccessibleRole.Edit ? ElementState.Editable : 0) | ((string?)e["value"] == "on" ? ElementState.Checked : 0),
+            Text = withheld is null ? (string?)e["value"] : null,
+            Description = withheld is null ? null : $"The app withholds this text ({withheld})" + ((int?)e["length"] is { } length ? $", {length} character(s)." : "."),
+            States = ElementState.Visible | (enabled ? ElementState.Enabled : 0) | (role == AccessibleRole.Edit ? ElementState.Editable : 0) | ((string?)e["value"] == "on" ? ElementState.Checked : 0) | (withheld == "secret" ? ElementState.Protected : 0),
             Bounds = new((int)(double)e["x"]!, (int)(double)e["y"]!, (int)(double)e["w"]!, (int)(double)e["h"]!),
             Actions = role is AccessibleRole.Text ? [] : ["invoke"],
             ChildCount = 0,
@@ -82,8 +88,41 @@ public sealed class AppBridgeBackend(string address) : IAccessibilityBackend
 
     public async Task<AccessibilityEvent?> WaitForEventAsync(string kind, TimeSpan timeout, CancellationToken ct = default)
     {
-        await Task.Delay(timeout, ct);
-        return null;
+        var until = DateTimeOffset.UtcNow + timeout;
+        string? place = null;
+        while (true)
+        {
+            EventPage page;
+            try
+            {
+                page = await EventsSinceAsync(place, place is null ? TimeSpan.Zero : until - DateTimeOffset.UtcNow, TimeSpan.Zero, ct);
+            }
+            catch (NotSupportedException)
+            {
+                await Task.Delay(timeout, ct); // an app without a record: it cannot say, and the caller reads again
+                return null;
+            }
+
+            if (page.Events.FirstOrDefault(e => kind.Length == 0 || e.Kind == kind || $"{e.Kind}:{e.Name}" == kind) is { } found)
+                return new(found.Kind, found.Element, found.At);
+            if (DateTimeOffset.UtcNow >= until) return null;
+            place = page.Next;
+        }
+    }
+
+    public async Task<EventPage> EventsSinceAsync(string? since, TimeSpan wait, TimeSpan quiet, CancellationToken ct = default)
+    {
+        static int Ms(TimeSpan time) => (int)Math.Clamp(time.TotalMilliseconds, 0, LongestWait.TotalMilliseconds);
+        return Page(await _patient.GetStringAsync($"events?since={Uri.EscapeDataString(since ?? "")}&wait={Ms(wait)}&quiet={Ms(quiet)}", ct));
+    }
+
+    internal static EventPage Page(string answer)
+    {
+        if (JsonNode.Parse(answer) is not JsonObject page || page["events"] is not JsonArray events)
+            throw new NotSupportedException("This app keeps no record of events (its bridge does not answer GET /events).");
+        return new((string)page["next"]!, (bool?)page["missed"] == true, (bool?)page["settled"] == true,
+            [.. events.Select(e => new RecordedEvent((long)e!["seq"]!, DateTimeOffset.Parse((string)e["at"]!, System.Globalization.CultureInfo.InvariantCulture), (string)e["kind"]!, new(((int)e["id"]!).ToString(), App), (string)e["role"]!,
+                (e["what"] as JsonArray)?.Select(w => (string)w!).ToList(), (string?)e["name"], (int?)e["nameLength"], (string?)e["value"], (int?)e["valueLength"], (bool?)e["enabled"], (bool?)e["secret"]))]);
     }
 
     private async Task<ActionResult> Ask(string path, ElementRef element, string body, CancellationToken ct)
@@ -113,6 +152,7 @@ public sealed class AppBridgeBackend(string address) : IAccessibilityBackend
     public ValueTask DisposeAsync()
     {
         _http.Dispose();
+        _patient.Dispose();
         return ValueTask.CompletedTask;
     }
 }

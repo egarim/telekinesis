@@ -102,7 +102,7 @@ actions enabled.
 
 | Tier | Tools |
 |---|---|
-| Perception — tree | `list_applications` `get_tree` `find_elements` `read_element` `read_window` `get_focused` `wait_for` `assert_element` `highlight` |
+| Perception — tree | `list_applications` `get_tree` `find_elements` `read_element` `read_window` `get_focused` `wait_for` `what_happened` `assert_element` `highlight` |
 | Perception — browsers | `read_page` |
 | Perception — vision | `screenshot` `parse_screen` `recall_targets` |
 | Perception — CDP *(opt-in)* | `browser_targets` `browser_console` `browser_network` |

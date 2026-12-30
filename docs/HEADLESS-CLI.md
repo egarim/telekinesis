@@ -16,6 +16,7 @@ telekinesis tree [--app X] [--depth N]    # accessibility tree (default: focused
 telekinesis find "<query>" [--app X] [--scope window|page|chrome]
 telekinesis read "<query>"  [--app X]     # full detail of the best match
 telekinesis focused                       # currently focused element
+telekinesis events [--since P] [--wait ms] [--quiet ms]   # what happened since a place (app bridge; docs/APP-BRIDGE.md)
 telekinesis snapshot [--app X]            # one-call map of actionable elements
 telekinesis window [--app X]              # what the window says and what can be done, only what is visible
 telekinesis check [--app X] [--strict]    # what nobody can ask for by name: exit 1 on errors (--strict: on warnings too)

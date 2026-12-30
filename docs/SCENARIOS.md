@@ -103,7 +103,7 @@ password manager wired up.
 Perception — always allowed:
 
 `find_elements`, `read_page`, `read_element`, `get_focused`, `wait_for`,
-`highlight`, `assert_element`, `recall_targets`
+`what_happened`, `highlight`, `assert_element`, `recall_targets`
 
 Actions — the whole run needs `--enable-actions`:
 
