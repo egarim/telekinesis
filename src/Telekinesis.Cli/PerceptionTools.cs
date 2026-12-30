@@ -205,6 +205,21 @@ public static class PerceptionTools
         return evt is null ? "null" : JsonSerializer.Serialize(evt, Json);
     }
 
+    [McpServerTool(Name = "what_happened")]
+    [Description("What happened on screen since a place in the app's own record: what appeared, went or changed, in order, including a message that came and went between two looks. Call it with no 'since' BEFORE acting to learn the place ('Next'), act, then call it with that place. With waitMs it answers once something happened and the screen stood still for quietMs, or when the time is over. 'Missed': true means the record does not reach back that far: read the screen again. Private text comes as its length only, secret text not at all. Only for an app that keeps a record (the app bridge).")]
+    public static async Task<string> WhatHappened(
+        BackendProvider provider,
+        [Description("The 'Next' of an earlier answer; empty asks only where the record is now.")] string? since,
+        [Description("Longest time to wait for something to happen, in ms (default 0: answer now; at most 60000).")] int waitMs,
+        [Description("How long the screen must stand still before it answers, in ms (default 300).")] int quietMs,
+        CancellationToken ct)
+    {
+        var backend = await provider.GetConnectedAsync(ct);
+        if (backend is not IEventRecordBackend record)
+            throw new NotSupportedException($"{backend.Name} keeps no record of events yet; use assert_element, which reads the screen again until it holds.");
+        return JsonSerializer.Serialize(await record.EventsSinceAsync(since, TimeSpan.FromMilliseconds(waitMs), TimeSpan.FromMilliseconds(quietMs <= 0 ? 300 : quietMs), ct), Json);
+    }
+
     [McpServerTool(Name = "highlight")]
     [Description("Draw a labeled box on the real screen over an element or region — show the human what you're looking at or about to act on. Draws only, never takes focus or input; safe in read-only mode.")]
     public static async Task<string> Highlight(

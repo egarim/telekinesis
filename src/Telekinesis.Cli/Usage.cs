@@ -101,6 +101,7 @@ internal static class Usage
         ONE-SHOT VERBS                           (docs/HEADLESS-CLI.md)
           apps tree find read focused snapshot window   perception, always available
           check [--app X] [--strict] [--json]    what a screen reader, a voice or an agent cannot name
+          events [--since P] [--wait ms]         what happened on screen since a place (app bridge)
           launch click click-at invoke           actions, need --enable-actions
           set-text type press take-back
 
